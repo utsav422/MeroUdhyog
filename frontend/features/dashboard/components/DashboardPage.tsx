@@ -567,29 +567,59 @@ export default function DashboardPage() {
     return { total, delivered, inTransit, rate };
   }, [deliveries]);
 
+  const productStock = useMemo(() => {
+    const units = new Map<string, number>();
+    for (const product of products) {
+      let total = 0;
+      for (const variant of product.variants) {
+        if (variantId && variant.id !== variantId) continue;
+        total += Number(variant.stock_quantity || 0);
+      }
+      units.set(product.id, total);
+    }
+    return units;
+  }, [products, variantId]);
+
   const topProducts = useMemo(() => {
-    const counts = new Map<string, { name: string; qty: number; revenue: number; id: string }>();
+    const counts = new Map<
+      string,
+      { name: string; qty: number; revenue: number; paid: number; unpaid: number; unsold: number; id: string }
+    >();
     for (const order of moneyOrders) {
+      const orderTotal = money(Number(order.total_amount || 0));
+      const orderPaid = money(Number(order.amount_paid || 0));
+      const paidRatio = orderTotal > 0 ? Math.min(1, Math.max(0, orderPaid / orderTotal)) : 0;
       for (const item of order.items) {
         const key = item.product_id ?? item.product_name;
         const cur = counts.get(key) ?? {
           name: item.product_name,
           qty: 0,
           revenue: 0,
+          paid: 0,
+          unpaid: 0,
+          unsold: 0,
           id: item.product_id ?? '',
         };
+        const amount = Number(item.amount || 0);
         cur.qty += Number(item.quantity || 0);
-        cur.revenue += Number(item.amount || 0);
+        cur.revenue += amount;
+        cur.paid += amount * paidRatio;
+        cur.unpaid += amount * (1 - paidRatio);
         counts.set(key, cur);
       }
     }
-    return [...counts.values()].sort((a, b) => b.qty - a.qty);
-  }, [moneyOrders]);
+    const rows = [...counts.values()].sort((a, b) => b.qty - a.qty);
+    for (const row of rows) row.unsold = productStock.get(row.id) ?? 0;
+    return rows;
+  }, [moneyOrders, productStock]);
 
   const maxProductQty = Math.max(...topProducts.map((p) => p.qty), 1);
   const maxProductRevenue = Math.max(...topProducts.map((p) => money(p.revenue)), 1);
   const totalUnitsSold = topProducts.reduce((s, p) => s + p.qty, 0);
   const totalSalesRevenue = topProducts.reduce((s, p) => s + money(p.revenue), 0);
+  const totalPaidAmount = topProducts.reduce((s, p) => s + money(p.paid), 0);
+  const totalUnpaidAmount = topProducts.reduce((s, p) => s + money(p.unpaid), 0);
+  const totalUnitsUnsold = [...productStock.values()].reduce((s, n) => s + n, 0);
 
   const recentOrders = useMemo(
     () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5),
@@ -681,8 +711,18 @@ export default function DashboardPage() {
     push(['REVENUE TREND', 'Revenue']);
     for (const d of revenueByDay) push([d.date, Math.round(d.total)]);
     push([]);
-    push(['TOP PRODUCTS', 'Units sold', 'Revenue']);
-    for (const p of topProducts) push([p.name, p.qty, money(p.revenue)]);
+    push(['TOP PRODUCTS', 'Units sold', 'Revenue', 'Paid', 'Unpaid', 'Units unsold']);
+    for (const p of topProducts) {
+      push([p.name, p.qty, money(p.revenue), money(p.paid), money(p.unpaid), p.unsold]);
+    }
+    push([
+      'Top products total',
+      totalUnitsSold,
+      totalSalesRevenue,
+      totalPaidAmount,
+      totalUnpaidAmount,
+      totalUnitsUnsold,
+    ]);
     push([]);
     push(['SALES BY CATEGORY', 'Inventory value']);
     for (const c of topCategories) push([c.name, c.value]);
@@ -697,7 +737,7 @@ export default function DashboardPage() {
 
     downloadCsv(
       `dashboard-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Section', 'Metric 1', 'Metric 2', 'Metric 3'],
+      ['Section', 'Metric 1', 'Metric 2', 'Metric 3', 'Metric 4', 'Metric 5'],
       rows,
     );
   };
@@ -1035,7 +1075,7 @@ export default function DashboardPage() {
               </Link>
             }
           >
-            <div className="mb-3 grid grid-cols-2 gap-2">
+            <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
                   Units sold
@@ -1050,6 +1090,30 @@ export default function DashboardPage() {
                 </p>
                 <p className="mt-0.5 text-lg font-semibold leading-tight text-[var(--foreground)]">
                   {formatMoney(totalSalesRevenue)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
+                  Total paid
+                </p>
+                <p className="mt-0.5 text-lg font-semibold leading-tight text-success-700">
+                  {formatMoney(totalPaidAmount)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
+                  Total unpaid
+                </p>
+                <p className="mt-0.5 text-lg font-semibold leading-tight text-warning-700">
+                  {formatMoney(totalUnpaidAmount)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
+                  Units unsold
+                </p>
+                <p className="mt-0.5 text-lg font-semibold leading-tight text-[var(--foreground)]">
+                  {formatNumber(totalUnitsUnsold)}
                 </p>
               </div>
             </div>
@@ -1102,6 +1166,17 @@ export default function DashboardPage() {
                               style={{ width: `${revenuePct}%` }}
                             />
                           </div>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--border)] pt-2 text-[11px]">
+                          <span className="text-[var(--muted)]">
+                            Paid <span className="ml-1 font-medium text-success-700">{formatMoney(p.paid)}</span>
+                          </span>
+                          <span className="text-[var(--muted)]">
+                            Unpaid <span className="ml-1 font-medium text-warning-700">{formatMoney(p.unpaid)}</span>
+                          </span>
+                          <span className="text-[var(--muted)]">
+                            Units unsold <span className="ml-1 font-medium text-[var(--foreground)]">{formatNumber(p.unsold)}</span>
+                          </span>
                         </div>
                       </div>
                     </div>

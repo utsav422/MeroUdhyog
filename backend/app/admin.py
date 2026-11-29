@@ -65,6 +65,15 @@ from app.modules.products.models import (  # noqa: E402
 )
 from app.modules.roles.models import Role  # noqa: E402
 from app.modules.routes.models import Route, RouteAgent, RouteCity  # noqa: E402
+from app.modules.suppliers.models import (  # noqa: E402
+    Supplier,
+    SupplierBill,
+    SupplierBillLine,
+    SupplierItem,
+    SupplierItemPrice,
+    SupplierPayment,
+    SupplierPaymentAllocation,
+)
 from app.modules.tenants.models import Tenant  # noqa: E402
 from app.modules.transaction_types.models import TransactionType  # noqa: E402
 from app.modules.transactions.models import Transaction  # noqa: E402
@@ -633,6 +642,81 @@ class InventoryMovementAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
         return False
 
 
+class SupplierAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = ("name", "company", "contact_number", "email", "city", "tenant", "tenant_name")
+    list_display_links = ("name",)
+    list_filter = ("tenant", "city", "is_active")
+    search_fields = ("name", "company", "email", "pan_no", "vat_no", "contact_number")
+
+
+class SupplierItemAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = ("name", "sku", "unit", "supplier_id", "is_active", "tenant", "tenant_name")
+    list_display_links = ("name",)
+    list_filter = ("tenant", "is_active")
+    search_fields = ("name", "sku")
+
+
+class SupplierItemPriceAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = (
+        "item_id", "price", "effective_from", "effective_to", "is_active",
+        "tenant", "tenant_name",
+    )
+    list_filter = ("tenant", "is_active")
+
+    async def has_add_permission(self, user_id=None) -> bool:
+        return False
+
+    async def has_update_permission(self, user_id=None) -> bool:
+        return False
+
+
+class SupplierBillAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = (
+        "bill_number", "supplier_id", "bill_type", "total_amount", "amount_paid",
+        "payment_status", "tenant", "tenant_name",
+    )
+    list_display_links = ("bill_number",)
+    list_filter = ("tenant", "bill_type", "payment_status")
+    search_fields = ("bill_number", "description")
+
+
+class SupplierBillLineAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = (
+        "description", "bill_id", "quantity", "unit_price", "amount",
+        "tenant", "tenant_name",
+    )
+    list_filter = ("tenant",)
+    search_fields = ("description",)
+
+
+class SupplierPaymentAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = (
+        "payment_number", "supplier_id", "amount", "method", "paid_at", "status",
+        "tenant", "tenant_name",
+    )
+    list_display_links = ("payment_number",)
+    list_filter = ("tenant", "method", "status")
+    search_fields = ("payment_number", "reference_no", "note")
+
+
+class SupplierPaymentAllocationAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Suppliers"
+    list_display = ("payment_id", "bill_number", "amount_applied", "tenant", "tenant_name")
+    list_filter = ("tenant",)
+
+    async def has_add_permission(self, user_id=None) -> bool:
+        return False
+
+    async def has_update_permission(self, user_id=None) -> bool:
+        return False
+
+
 _ADMIN_CLASSES = (
     (TenantAdmin, Tenant),
     (UserAdmin, User),
@@ -665,6 +749,13 @@ _ADMIN_CLASSES = (
     (RouteAgentAdmin, RouteAgent),
     (AuditRunAdmin, AuditRun),
     (AuditFindingAdmin, AuditFinding),
+    (SupplierAdmin, Supplier),
+    (SupplierItemAdmin, SupplierItem),
+    (SupplierItemPriceAdmin, SupplierItemPrice),
+    (SupplierBillAdmin, SupplierBill),
+    (SupplierBillLineAdmin, SupplierBillLine),
+    (SupplierPaymentAdmin, SupplierPayment),
+    (SupplierPaymentAllocationAdmin, SupplierPaymentAllocation),
 )
 
 

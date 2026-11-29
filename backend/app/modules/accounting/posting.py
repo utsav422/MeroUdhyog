@@ -204,6 +204,9 @@ class PostingService:
         lines: list[ManualPostingLine],
         reference: str | None = None,
         narration: str | None = None,
+        source_type: str | None = None,
+        source_id: UUID | None = None,
+        reversal_of_id: UUID | None = None,
     ) -> JournalEntry:
         postings: list[PostingLine] = []
         for line in lines:
@@ -226,6 +229,9 @@ class PostingService:
             lines=postings,
             reference=reference,
             narration=narration,
+            source_type=source_type,
+            source_id=source_id,
+            reversal_of_id=reversal_of_id,
         )
 
     async def _create_entry(

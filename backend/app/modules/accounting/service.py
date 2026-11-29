@@ -33,6 +33,14 @@ from app.modules.accounting.repository import AccountingRepository
 
 ZERO = Decimal("0.00")
 HUNDRED = Decimal("100")
+SUPPLIER_GL_SOURCE_TYPES = frozenset(
+    {
+        "supplier_bill",
+        "supplier_payment",
+        "supplier_bill_reversal",
+        "supplier_payment_reversal",
+    }
+)
 
 
 def _q(value: Decimal) -> Decimal:
@@ -494,12 +502,17 @@ class AccountingService:
         accounts = await self.repo.accounts()
         account_type = {a.code: a.account_type for a in accounts}
         gl = await self.repo.gl_account_totals(date_from=date_from, date_to=date_to)
+        legacy_gl = await self.repo.gl_account_totals(
+            date_from=date_from,
+            date_to=date_to,
+            exclude_source_types=set(SUPPLIER_GL_SOURCE_TYPES),
+        )
 
         def debit(codes: set[str]) -> Decimal:
-            return _q(sum((gl.get(c, (ZERO, ZERO))[0] for c in codes), ZERO))
+            return _q(sum((legacy_gl.get(c, (ZERO, ZERO))[0] for c in codes), ZERO))
 
         def credit(codes: set[str]) -> Decimal:
-            return _q(sum((gl.get(c, (ZERO, ZERO))[1] for c in codes), ZERO))
+            return _q(sum((legacy_gl.get(c, (ZERO, ZERO))[1] for c in codes), ZERO))
 
         def net_debit(codes: set[str]) -> Decimal:
             return _q(debit(codes) - credit(codes))

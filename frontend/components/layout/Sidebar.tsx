@@ -105,6 +105,11 @@ const NAV_GROUPS: NavGroup[] = [
         icon: <Users size={18} weight="duotone" />,
       },
       {
+        href: '/suppliers',
+        label: 'Suppliers',
+        icon: <Truck size={18} weight="duotone" />,
+      },
+      {
         href: '/khata',
         label: 'Khata',
         icon: <Notebook size={18} weight="duotone" />,

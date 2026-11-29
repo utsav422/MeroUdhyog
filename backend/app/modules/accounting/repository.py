@@ -422,6 +422,7 @@ class AccountingRepository:
         *,
         date_from: date | None = None,
         date_to: date | None = None,
+        exclude_source_types: set[str] | None = None,
     ) -> dict[str, tuple[Decimal, Decimal]]:
         conditions = [
             JournalEntry.tenant_id == self.tenant_id,
@@ -431,6 +432,8 @@ class AccountingRepository:
             conditions.append(JournalEntry.entry_date >= date_from)
         if date_to is not None:
             conditions.append(JournalEntry.entry_date <= date_to)
+        if exclude_source_types:
+            conditions.append(JournalEntry.source_type.not_in(exclude_source_types))
         rows = await self.session.execute(
             select(
                 Account.code,

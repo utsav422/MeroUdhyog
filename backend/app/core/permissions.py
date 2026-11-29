@@ -22,6 +22,7 @@ class Permissions(StrEnum):
     VIEW_ASSIGNED_DELIVERIES = "view_assigned_deliveries"
     UPDATE_DELIVERY_STATUS = "update_delivery_status"
     MANAGE_KHATA = "manage_khata"
+    MANAGE_SUPPLIERS = "manage_suppliers"
     MANAGE_BILL_TEMPLATE = "manage_bill_template"
     # Admin-only editable invoice/receipt documents (never touches the ledger).
     MANAGE_INVOICES = "manage_invoices"
@@ -40,6 +41,7 @@ ROLE_PERMISSIONS: dict[str, set[Permissions]] = {
         Permissions.MANAGE_SETTINGS,
         Permissions.MANAGE_CATALOG,
         Permissions.MANAGE_CUSTOMERS,
+        Permissions.MANAGE_SUPPLIERS,
         Permissions.MANAGE_TRANSACTIONS,
         Permissions.MANAGE_ORDERS,
         Permissions.MANAGE_AUDITS,
@@ -53,12 +55,14 @@ ROLE_PERMISSIONS: dict[str, set[Permissions]] = {
         Permissions.VIEW_ALL,
         Permissions.MANAGE_CATALOG,
         Permissions.MANAGE_CUSTOMERS,
+        Permissions.MANAGE_SUPPLIERS,
         Permissions.MANAGE_ORDERS,
         Permissions.UPDATE_DELIVERY_STATUS,
     },
     "accountant": {
         Permissions.VIEW_ALL,
         Permissions.IMPORT_DATA,
+        Permissions.MANAGE_SUPPLIERS,
         Permissions.MANAGE_TRANSACTIONS,
         Permissions.MANAGE_AUDITS,
         Permissions.VIEW_ASSIGNED_DELIVERIES,

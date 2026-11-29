@@ -23,6 +23,7 @@ const TITLES: Record<string, string> = {
   '/orders': 'Orders',
   '/deliveries': 'Deliveries',
   '/customers': 'Customers',
+  '/suppliers': 'Suppliers',
   '/payments': 'Payments',
   '/recovery': 'Recovery',
   '/staff': 'Staff',
