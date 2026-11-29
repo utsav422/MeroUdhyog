@@ -1,15 +1,21 @@
 'use client';
 
+import { useState } from 'react';
 import {
   Badge,
+  Button,
   Drawer,
   Group,
   Loader,
+  Modal,
   Stack,
   Table,
   Text,
 } from '@mantine/core';
-import { useAccounts, useJournalEntry } from '../api';
+import { notifications } from '@mantine/notifications';
+import { Trash } from '@phosphor-icons/react';
+import { ApiClientError } from '@/lib/api-client';
+import { useAccounts, useDeleteJournalEntry, useJournalEntry } from '../api';
 import { useMoney } from './StatementRows';
 
 export default function JournalEntryDrawer({
@@ -21,7 +27,9 @@ export default function JournalEntryDrawer({
 }) {
   const query = useJournalEntry(entryId);
   const accountsQuery = useAccounts();
+  const deleteEntry = useDeleteJournalEntry();
   const money = useMoney('NPR');
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const entry = query.data;
 
   const accountById = new Map(
@@ -33,6 +41,28 @@ export default function JournalEntryDrawer({
 
   const totalDebit = entry?.lines.reduce((sum, line) => sum + Number(line.debit), 0) ?? 0;
   const totalCredit = entry?.lines.reduce((sum, line) => sum + Number(line.credit), 0) ?? 0;
+
+  const confirmDelete = () => {
+    if (!entry) return;
+    deleteEntry.mutate(entry.id, {
+      onSuccess: () => {
+        notifications.show({
+          color: 'green',
+          title: 'Voucher moved to recovery',
+          message: `${entry.entry_no} can be restored from the Recovery page.`,
+        });
+        setConfirmOpen(false);
+        onClose();
+      },
+      onError: (error) => {
+        notifications.show({
+          color: 'red',
+          title: 'Could not delete voucher',
+          message: error instanceof ApiClientError ? error.message : 'Unexpected error',
+        });
+      },
+    });
+  };
 
   return (
     <Drawer
@@ -116,8 +146,43 @@ export default function JournalEntryDrawer({
               </Table.Tfoot>
             </Table>
           </Table.ScrollContainer>
+
+          {!entry.source_type && (
+            <Group justify="flex-end" mt="lg">
+              <Button
+                variant="light"
+                color="red"
+                leftSection={<Trash size={14} />}
+                onClick={() => setConfirmOpen(true)}
+              >
+                Delete voucher
+              </Button>
+            </Group>
+          )}
         </Stack>
       )}
+
+      <Modal
+        opened={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="Move voucher to recovery?"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            {entry?.entry_no} will be removed from the day book and reports, but it can be restored
+            from the Recovery page.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="subtle" onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button color="red" loading={deleteEntry.isPending} onClick={confirmDelete}>
+              Move to recovery
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Drawer>
   );
 }

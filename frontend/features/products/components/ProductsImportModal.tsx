@@ -36,7 +36,7 @@ const OPTIONAL_COLUMNS: [string, string][] = [
   ['category', 'Category name (matched by name)'],
   ['size', 'Size / weight'],
   ['size_type', 'Size unit (e.g. g, kg, ml)'],
-  ['cost_price', 'Cost of making'],
+  // ['cost_price', 'Cost of making'],
   ['stock_quantity', 'Units in stock (default 0)'],
   ['low_stock_threshold', 'Low-stock alert level (default 5)'],
   ['currency', 'Currency code (default USD)'],

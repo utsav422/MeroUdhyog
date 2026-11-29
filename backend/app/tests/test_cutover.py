@@ -64,7 +64,7 @@ async def test_readiness_passes_for_fully_posted_tenant(client):
         result = await check_tenant(session, tenant)
 
     assert result.ready is True
-    assert result.engine == "legacy"
+    assert result.engine == "gl"
     assert result.transactions_missing == 0
     assert result.transactions_unpostable == 0
     assert result.core_mismatches == []
@@ -100,16 +100,15 @@ async def test_readiness_blocks_unposted_legacy_transaction(client):
 
 @pytest.mark.asyncio
 async def test_switch_script_is_dry_run_by_default(client):
-    tokens = await _register(client, "cutdry")
+    await _register(client, "cutdry")
     slug = (await client.get("/api/v1/tenants/me")).json()["slug"]
-    assert tokens["tenant_id"]
 
-    args = build_switch_parser().parse_args(["--engine", "gl", "--tenant", slug])
-    assert await run_switch(args) == 0
-    assert await _settings_engine(client) == "legacy"
-
-    args = build_switch_parser().parse_args(
-        ["--engine", "gl", "--tenant", slug, "--apply"]
-    )
+    args = build_switch_parser().parse_args(["--engine", "legacy", "--tenant", slug])
     assert await run_switch(args) == 0
     assert await _settings_engine(client) == "gl"
+
+    args = build_switch_parser().parse_args(
+        ["--engine", "legacy", "--tenant", slug, "--apply"]
+    )
+    assert await run_switch(args) == 0
+    assert await _settings_engine(client) == "legacy"

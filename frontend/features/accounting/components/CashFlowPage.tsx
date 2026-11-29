@@ -13,7 +13,7 @@ export default function CashFlowPage() {
   const [dates, setDates] = useState<DateFilters>(EMPTY_STATEMENT_DATES);
   const filters = { date_from: toIsoDate(dates.date_from), date_to: toIsoDate(dates.date_to) };
   const settingsQuery = useAccountingSettings();
-  const engine = settingsQuery.data?.report_engine ?? 'legacy';
+  const engine = settingsQuery.data?.report_engine ?? 'gl';
   const query = useCashFlow(filters, engine);
   const money = useMoney('NPR');
   const data = query.data;

@@ -274,3 +274,54 @@ async def test_manual_journal_entry_blocked_in_closed_period(client):
     assert r.status_code == 422, r.text
     assert "closed" in r.text.lower()
 
+
+@pytest.mark.asyncio
+async def test_manual_journal_entry_soft_delete_and_recovery(client):
+    await _register(client, "jrndel")
+    accounts = await _accounts(client)
+    r = await client.post(
+        "/api/v1/accounting/journal-entries",
+        json=_entry_payload(accounts, amount="250.00"),
+    )
+    assert r.status_code == 201, r.text
+    entry = r.json()
+
+    async def cash_debit() -> str:
+        r = await client.get(
+            "/api/v1/accounting/gl/trial-balance?date_from=2026-07-01&date_to=2026-07-31"
+        )
+        assert r.status_code == 200, r.text
+        rows = {row["code"]: row for row in r.json()["rows"]}
+        return rows.get("1010", {}).get("period_debit", "0.00")
+
+    assert await cash_debit() == "250.00"
+
+    r = await client.delete(f"/api/v1/accounting/journal-entries/{entry['id']}")
+    assert r.status_code == 204, r.text
+    gone = await client.get(f"/api/v1/accounting/journal-entries/{entry['id']}")
+    assert gone.status_code == 404
+    assert await cash_debit() == "0.00"
+
+    listed = await client.get("/api/v1/accounting/journal-entries?limit=100")
+    assert listed.status_code == 200, listed.text
+    assert all(row["id"] != entry["id"] for row in listed.json())
+
+    r = await client.get("/api/v1/recovery?entity_type=journal_entry&limit=100")
+    assert r.status_code == 200, r.text
+    item = next(row for row in r.json()["items"] if row["entity_id"] == entry["id"])
+    assert item["label"].startswith(entry["entry_no"])
+
+    r = await client.post(
+        "/api/v1/accounting/journal-entries",
+        json=_entry_payload(accounts, amount="100.00"),
+    )
+    assert r.status_code == 201, r.text
+    second = r.json()
+    assert second["entry_no"] != entry["entry_no"]
+
+    r = await client.post(f"/api/v1/recovery/{item['id']}/restore")
+    assert r.status_code == 200, r.text
+    restored = await client.get(f"/api/v1/accounting/journal-entries/{entry['id']}")
+    assert restored.status_code == 200
+    assert await cash_debit() == "350.00"
+

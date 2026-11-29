@@ -55,8 +55,15 @@ const GROUPS: OverviewGroup[] = [
         icon: <BookOpenText size={22} weight="duotone" />,
       },
       {
+        href: '/accounting/add-expense',
+        title: 'Add Expense',
+        description: 'Record an expense in plain language; it posts to Profit & Loss automatically.',
+        icon: <Receipt size={22} weight="duotone" />,
+        permission: 'manage_transactions',
+      },
+      {
         href: '/accounting/journal-entry',
-        title: 'Voucher Entry',
+        title: 'Voucher Entry (Advanced)',
         description: 'Post a balanced manual journal entry with debit and credit lines.',
         icon: <Notebook size={22} weight="duotone" />,
         permission: 'manage_transactions',

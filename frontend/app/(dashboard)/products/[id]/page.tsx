@@ -434,7 +434,7 @@ export default function ProductDetailPage() {
                 value={editing.row.price}
                 onChange={(val) => updateEditRow({ price: toNumber(val ?? undefined) })}
               />
-              <NumberInput
+              {/* <NumberInput
                 label="Cost of making"
                 min={0}
                 prefix="NPR "
@@ -442,7 +442,7 @@ export default function ProductDetailPage() {
                 placeholder="0.00"
                 value={editing.row.cost_price}
                 onChange={(val) => updateEditRow({ cost_price: toNumber(val ?? undefined) })}
-              />
+              /> */}
               <NumberInput
                 label="Quantity on hand"
                 min={0}
@@ -487,8 +487,8 @@ export default function ProductDetailPage() {
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider">SKU</Table.Th>
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider">Size</Table.Th>
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider" ta="right">Price</Table.Th>
-                <Table.Th className="text-xs font-semibold uppercase tracking-wider" ta="right">Cost</Table.Th>
-                <Table.Th className="text-xs font-semibold uppercase tracking-wider" ta="right">Margin</Table.Th>
+                {/* <Table.Th className="text-xs font-semibold uppercase tracking-wider" ta="right">Cost</Table.Th>
+                <Table.Th className="text-xs font-semibold uppercase tracking-wider" ta="right">Margin</Table.Th> */}
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider" ta="right">Stock</Table.Th>
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider">Status</Table.Th>
                 <Table.Th w={100} />
@@ -496,9 +496,9 @@ export default function ProductDetailPage() {
             </Table.Thead>
             <Table.Tbody>
               {data.variants.map((v, idx) => {
-                const price = Number(defaultVariantPrice(v) || 0);
-                const cost = Number(v.prices[0]?.cost_price || 0);
-                const margin = price > 0 ? Math.round(((price - cost) / price) * 100) : 0;
+                // const price = Number(defaultVariantPrice(v) || 0);
+                // const cost = Number(v.prices[0]?.cost_price || 0);
+                // const margin = price > 0 ? Math.round(((price - cost) / price) * 100) : 0;
                 const stock = v.stock_quantity ?? 0;
                 return (
                   <Table.Tr key={v.id}>
@@ -528,7 +528,7 @@ export default function ProductDetailPage() {
                         {formatPriceUnit(defaultVariantPrice(v), v.unit)}
                       </span>
                     </Table.Td>
-                    <Table.Td ta="right">
+                    {/* <Table.Td ta="right">
                       <span className="text-[var(--muted)]">
                         {v.prices[0]?.cost_price ? formatMoney(v.prices[0].cost_price) : '—'}
                       </span>
@@ -541,7 +541,7 @@ export default function ProductDetailPage() {
                       >
                         {price > 0 ? `${margin}%` : '—'}
                       </span>
-                    </Table.Td>
+                    </Table.Td> */}
                     <Table.Td ta="right">
                       <StockBar
                         stock={stock}

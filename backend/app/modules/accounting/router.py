@@ -234,6 +234,33 @@ async def get_journal_entry(
     return await _service(db, tenant_id).journal_entry(entry_id)
 
 
+@router.post(
+    "/expenses",
+    response_model=schemas.JournalEntryRead,
+    status_code=201,
+)
+async def create_manual_expense(
+    data: schemas.ManualExpenseCreate,
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    user_id=Depends(get_current_user_id),
+    _=Depends(require_permission(Permissions.MANAGE_TRANSACTIONS)),
+):
+    return await _service(db, tenant_id, user_id).create_manual_expense(data)
+
+
+@router.delete("/journal-entries/{entry_id}", status_code=204)
+async def delete_journal_entry(
+    entry_id: UUID,
+    reason: str | None = Query(default=None, max_length=255),
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    user_id=Depends(get_current_user_id),
+    _=Depends(require_permission(Permissions.MANAGE_TRANSACTIONS)),
+):
+    await _service(db, tenant_id, user_id).delete_journal_entry(entry_id, reason=reason)
+
+
 @router.get("/reconciliation", response_model=schemas.ReconciliationResponse)
 async def reconciliation(
     date_from: date | None = Query(default=None),

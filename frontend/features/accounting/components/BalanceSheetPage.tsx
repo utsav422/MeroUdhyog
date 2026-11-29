@@ -28,7 +28,7 @@ export default function BalanceSheetPage() {
   const [asOf, setAsOf] = useState<DateFilters>(EMPTY_STATEMENT_DATES);
   const iso = toIsoDate(asOf.date_to) ?? '';
   const settingsQuery = useAccountingSettings();
-  const engine = settingsQuery.data?.report_engine ?? 'legacy';
+  const engine = settingsQuery.data?.report_engine ?? 'gl';
   const query = useBalanceSheet(iso, engine);
   const updateSettings = useUpdateAccountingSettings();
   const money = useMoney('NPR');

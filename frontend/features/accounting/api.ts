@@ -138,6 +138,15 @@ export type JournalEntryInput = {
   lines: JournalLineInput[];
 };
 
+export type ManualExpenseInput = {
+  entry_date: string;
+  expense_account_id: string;
+  paid_from_account_id: string;
+  amount: string;
+  narration?: string | null;
+  reference?: string | null;
+};
+
 export type JournalLine = {
   id: string;
   account_id: string;
@@ -785,6 +794,28 @@ export function useCreateJournalEntry() {
       apiClient.post<JournalEntry>('/accounting/journal-entries', payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: accountingKeys.all });
+    },
+  });
+}
+
+export function useCreateManualExpense() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ManualExpenseInput) =>
+      apiClient.post<JournalEntry>('/accounting/expenses', payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: accountingKeys.all });
+    },
+  });
+}
+
+export function useDeleteJournalEntry() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (entryId: string) =>
+      apiClient.delete<void>(`/accounting/journal-entries/${entryId}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries();
     },
   });
 }

@@ -210,6 +210,15 @@ class JournalEntryCreate(BaseModel):
     lines: list[JournalLineCreate] = Field(min_length=2)
 
 
+class ManualExpenseCreate(BaseModel):
+    entry_date: date
+    expense_account_id: UUID
+    paid_from_account_id: UUID
+    amount: Decimal = Field(gt=0)
+    narration: str | None = Field(default=None, max_length=1000)
+    reference: str | None = Field(default=None, max_length=100)
+
+
 class ReconciliationLine(BaseModel):
     check: str
     gl_amount: Decimal

@@ -121,13 +121,13 @@ export default function AccountingSettingsPage() {
               />
               <Select
                 label="Report engine"
-                description="GL reports use posted journal entries. Legacy reports derive from transactions."
+                description="GL reports use posted journal entries, including manual expenses and vouchers. Legacy reports derive from transactions only."
                 data={[
+                  { value: 'gl', label: 'General ledger reports (recommended)' },
                   { value: 'legacy', label: 'Legacy transaction reports' },
-                  { value: 'gl', label: 'General ledger reports' },
                 ]}
-                value={draft.report_engine ?? 'legacy'}
-                onChange={(value) => set('report_engine', (value ?? 'legacy') as AccountingSettings['report_engine'])}
+                value={draft.report_engine ?? 'gl'}
+                onChange={(value) => set('report_engine', (value ?? 'gl') as AccountingSettings['report_engine'])}
                 allowDeselect={false}
               />
             </SimpleGrid>

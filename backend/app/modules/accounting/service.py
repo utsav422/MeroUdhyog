@@ -30,6 +30,7 @@ from app.modules.accounting.audit import record
 from app.modules.accounting.models import AccountingSettings
 from app.modules.accounting.posting import ManualPostingLine, PostingService
 from app.modules.accounting.repository import AccountingRepository
+from app.shared.exceptions import NotFoundError, ValidationError
 
 ZERO = Decimal("0.00")
 HUNDRED = Decimal("100")
@@ -454,12 +455,40 @@ class AccountingService:
         return [schemas.JournalEntryRead.model_validate(row) for row in rows]
 
     async def journal_entry(self, entry_id: UUID) -> schemas.JournalEntryRead:
-        from app.shared.exceptions import NotFoundError
-
         row = await self.repo.journal_entry(entry_id)
         if row is None:
             raise NotFoundError("Journal entry not found")
         return schemas.JournalEntryRead.model_validate(row)
+
+    async def delete_journal_entry(self, entry_id: UUID, *, reason: str | None = None) -> None:
+        from app.modules.recovery.service import RecoveryService
+
+        entry = await self.repo.journal_entry(entry_id)
+        if entry is None:
+            raise NotFoundError("Journal entry not found")
+        if entry.source_type not in (None, "manual_expense"):
+            raise ValidationError("Only manual voucher entries can be deleted")
+        closed = await self.repo.closed_period_for_date(entry.entry_date)
+        if closed is not None:
+            raise ValidationError(f"Accounting period {closed.name} is closed")
+        await record(
+            self.session,
+            self.tenant_id,
+            entity_type="journal_entry",
+            entity_id=entry.id,
+            action="delete",
+            actor_id=self.user_id,
+            before={
+                "entry_no": entry.entry_no,
+                "voucher_type": entry.voucher_type,
+                "entry_date": str(entry.entry_date),
+                "status": entry.status,
+            },
+            reason=reason,
+        )
+        await RecoveryService(self.session, self.tenant_id, self.user_id).soft_delete_journal_entry(
+            entry_id, reason=reason
+        )
 
     async def create_journal_entry(
         self, data: schemas.JournalEntryCreate
@@ -481,6 +510,43 @@ class AccountingService:
             ],
             reference=data.reference,
             narration=data.narration,
+        )
+        return await self.journal_entry(entry.id)
+
+    async def create_manual_expense(
+        self, data: schemas.ManualExpenseCreate
+    ) -> schemas.JournalEntryRead:
+        posting = PostingService(self.session, self.tenant_id, user_id=self.user_id)
+        expense = await posting._account_by_id(data.expense_account_id)
+        paid_from = await posting._account_by_id(data.paid_from_account_id)
+        if expense.account_type != "expense" or expense.is_group or not expense.is_active:
+            raise ValidationError("Choose an active expense account")
+        if paid_from.code not in {"1010", "1020"} or paid_from.is_group or not paid_from.is_active:
+            raise ValidationError("Paid from must be an active Cash or Bank account")
+        amount = _q(data.amount)
+        if amount <= ZERO:
+            raise ValidationError("Amount must be greater than zero")
+        narration = (data.narration or "").strip() or f"Expense: {expense.name}"
+        entry = await posting.post_manual(
+            entry_date=data.entry_date,
+            voucher_type="expense",
+            lines=[
+                ManualPostingLine(
+                    account_id=expense.id,
+                    debit=amount,
+                    credit=ZERO,
+                    description=narration,
+                ),
+                ManualPostingLine(
+                    account_id=paid_from.id,
+                    debit=ZERO,
+                    credit=amount,
+                    description=narration,
+                ),
+            ],
+            reference=(data.reference or "").strip() or None,
+            narration=narration,
+            source_type="manual_expense",
         )
         return await self.journal_entry(entry.id)
 

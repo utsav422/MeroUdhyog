@@ -181,11 +181,13 @@ class PostingService:
         pattern = f"{prefix}-{label}-%"
         last = (
             await self.session.execute(
-                select(func.max(JournalEntry.entry_no)).where(
+                select(func.max(JournalEntry.entry_no))
+                .where(
                     JournalEntry.tenant_id == self.tenant_id,
                     JournalEntry.voucher_type == voucher_type,
                     JournalEntry.entry_no.like(pattern),
                 )
+                .execution_options(include_deleted=True)
             )
         ).scalar_one_or_none()
         seq = 1

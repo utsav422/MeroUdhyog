@@ -330,14 +330,14 @@ export default function ProductForm({ product }: { product?: Product }) {
                 placeholder="0.00"
                 {...form.getInputProps('price')}
               />
-              <NumberInput
+              {/* <NumberInput
                 label="Cost of making"
                 min={0}
                 prefix="NPR "
                 decimalScale={2}
                 placeholder="0.00"
                 {...form.getInputProps('cost_price')}
-              />
+              /> */}
             </div>
             <div className="sm:max-w-xs">
               <UnitField
@@ -348,7 +348,7 @@ export default function ProductForm({ product }: { product?: Product }) {
               />
             </div>
             <Text size="xs" c="dimmed" mt="xs">
-              Wholesale price and cost of making feed the finance / profit &amp; loss reports.
+              Wholesale price feeds product pricing. Costs are tracked through Expenses and Supplier bills.
             </Text>
           </Paper>
         )}
@@ -456,14 +456,14 @@ export default function ProductForm({ product }: { product?: Product }) {
                       value={ev.price}
                       onChange={(val) => updateEditableVariant(ev.id, 'price', typeof val === 'number' ? val : undefined)}
                     />
-                    <NumberInput
+                    {/* <NumberInput
                       label="Cost of making"
                       min={0}
                       prefix="NPR "
                       decimalScale={2}
                       value={ev.cost_price}
                       onChange={(val) => updateEditableVariant(ev.id, 'cost_price', typeof val === 'number' ? val : undefined)}
-                    />
+                    /> */}
                     <NumberInput
                       label="Quantity on hand"
                       min={0}
@@ -545,14 +545,14 @@ export default function ProductForm({ product }: { product?: Product }) {
                           value={dv.price}
                           onChange={(val) => updateDraftVariant(dv.key, 'price', typeof val === 'number' ? val : undefined)}
                         />
-                        <NumberInput
+                        {/* <NumberInput
                           label="Cost of making"
                           min={0}
                           prefix="NPR "
                           decimalScale={2}
                           value={dv.cost_price}
                           onChange={(val) => updateDraftVariant(dv.key, 'cost_price', typeof val === 'number' ? val : undefined)}
-                        />
+                        /> */}
                         <NumberInput
                           label="Quantity on hand"
                           min={0}

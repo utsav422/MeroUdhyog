@@ -320,13 +320,13 @@ async def test_report_engine_setting_controls_cutover_flag(client):
     await _register(client, f"g{uuid.uuid4().hex[:6]}")
 
     settings = await _get(client, "/api/v1/accounting/settings")
-    assert settings["report_engine"] == "legacy"
+    assert settings["report_engine"] == "gl"
 
     r = await client.put(
-        "/api/v1/accounting/settings", json={"report_engine": "gl"}
+        "/api/v1/accounting/settings", json={"report_engine": "legacy"}
     )
     assert r.status_code == 200, r.text
-    assert r.json()["report_engine"] == "gl"
+    assert r.json()["report_engine"] == "legacy"
 
     r = await client.put(
         "/api/v1/accounting/settings", json={"report_engine": "spreadsheet"}

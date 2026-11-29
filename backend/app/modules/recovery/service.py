@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.soft_delete import ADMIN_RECOVERY_DAYS, USER_RECOVERY_DAYS
+from app.modules.accounting.models import JournalEntry
 from app.modules.categories.models import Category
 from app.modules.customers.models import Customer
 from app.modules.deliveries.models import Delivery
@@ -36,6 +37,7 @@ ENTITY_MODELS: dict[str, type] = {
     "variant": ProductVariant,
     "staff": User,
     "category": Category,
+    "journal_entry": JournalEntry,
 }
 
 ENTITY_LABELS: dict[str, str] = {
@@ -48,6 +50,7 @@ ENTITY_LABELS: dict[str, str] = {
     "variant": "Variant",
     "staff": "Staff member",
     "category": "Category",
+    "journal_entry": "Voucher entry",
 }
 
 
@@ -258,6 +261,32 @@ class RecoveryService:
                         "customer_name": customer_name,
                         "amount": str(entry.amount),
                         "collected_at": _iso(entry.collected_at),
+                        "reason": reason,
+                    },
+                )
+            ]
+        )
+
+    async def soft_delete_journal_entry(
+        self, entry_id: UUID, *, reason: str | None = None
+    ) -> None:
+        entry = await self._entity(JournalEntry, entry_id)
+        if entry is None:
+            raise NotFoundError("Voucher entry not found")
+        if entry.source_type not in (None, "manual_expense"):
+            raise ValidationError("Only manual voucher entries can be deleted")
+        await self._save_plan(
+            [
+                _Node(
+                    "journal_entry",
+                    entry.id,
+                    f"{entry.entry_no} · {entry.voucher_type}",
+                    {
+                        "entry_no": entry.entry_no,
+                        "voucher_type": entry.voucher_type,
+                        "entry_date": str(entry.entry_date),
+                        "reference": entry.reference,
+                        "narration": entry.narration,
                         "reason": reason,
                     },
                 )
@@ -633,6 +662,23 @@ class RecoveryService:
         await self.session.flush()
 
     async def _after_restore(self, entity: Any) -> None:
+        if isinstance(entity, JournalEntry):
+            from app.modules.accounting.audit import record
+
+            await record(
+                self.session,
+                self.tenant_id,
+                entity_type="journal_entry",
+                entity_id=entity.id,
+                action="restore",
+                actor_id=self.user_id,
+                after={
+                    "entry_no": entity.entry_no,
+                    "voucher_type": entity.voucher_type,
+                    "entry_date": str(entity.entry_date),
+                    "status": entity.status,
+                },
+            )
         if isinstance(entity, Delivery) and entity.status in {
             "assigned",
             "in_delivery",
@@ -678,6 +724,16 @@ class RecoveryService:
         await self.session.flush()
 
     async def _check_restore_conflicts(self, entity: Any) -> None:
+        if isinstance(entity, JournalEntry):
+            from app.modules.accounting.repository import AccountingRepository
+
+            closed = await AccountingRepository(
+                self.session, self.tenant_id
+            ).closed_period_for_date(entity.entry_date)
+            if closed is not None:
+                raise ValidationError(
+                    f"Accounting period {closed.name} is closed; cannot restore this voucher"
+                )
         checks: list[tuple[Any, str, Any, str]] = []
         if isinstance(entity, Customer):
             checks = [

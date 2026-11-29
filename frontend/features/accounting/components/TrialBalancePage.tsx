@@ -23,7 +23,7 @@ export default function TrialBalancePage() {
   const [dates, setDates] = useState<DateFilters>(EMPTY_STATEMENT_DATES);
   const filters = { date_from: toIsoDate(dates.date_from), date_to: toIsoDate(dates.date_to) };
   const settingsQuery = useAccountingSettings();
-  const engine = settingsQuery.data?.report_engine ?? 'legacy';
+  const engine = settingsQuery.data?.report_engine ?? 'gl';
   const query = useTrialBalance(filters, engine);
   const currency = 'NPR';
   const money = useMoney(currency);

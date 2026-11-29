@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.soft_delete import SoftDeletable
 from app.modules.tenants.models import Tenant
 
 
@@ -96,11 +97,10 @@ class AccountingSettings(Base):
     currency: Mapped[str] = mapped_column(
         String(3), nullable=False, server_default=text("'NPR'")
     )
-    # Which report engine the UI should use. Both are always available; this
-    # flag lets a tenant stay on the legacy derived statements until it has
-    # reviewed the GL reconciliation.
+    # Which report engine the UI should use. Both are always available; GL is
+    # the default because it includes posted journal/manual expense entries.
     report_engine: Mapped[str] = mapped_column(
-        String(10), nullable=False, server_default=text("'legacy'")
+        String(10), nullable=False, server_default=text("'gl'")
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -163,7 +163,7 @@ class Account(Base):
         return f"{self.code} {self.name}"
 
 
-class JournalEntry(Base):
+class JournalEntry(SoftDeletable, Base):
     """Voucher header; its lines carry the balanced debit/credit postings."""
 
     __tablename__ = "journal_entries"

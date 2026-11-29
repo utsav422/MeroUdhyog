@@ -90,7 +90,7 @@ class AccountingRepository:
     async def ensure_settings(self) -> AccountingSettings:
         settings = await self.get_settings()
         if settings is None:
-            settings = AccountingSettings(tenant_id=self.tenant_id)
+            settings = AccountingSettings(tenant_id=self.tenant_id, report_engine="gl")
             self.session.add(settings)
             await self.session.flush()
         return settings

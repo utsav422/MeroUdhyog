@@ -33,6 +33,7 @@ const TABS: { value: RecoveryEntityType | 'all'; label: string }[] = [
   { value: 'variant', label: 'Variants' },
   { value: 'staff', label: 'Staff' },
   { value: 'category', label: 'Categories' },
+  { value: 'journal_entry', label: 'Voucher entries' },
 ];
 
 const TYPE_LABELS: Record<RecoveryEntityType, string> = {
@@ -45,6 +46,7 @@ const TYPE_LABELS: Record<RecoveryEntityType, string> = {
   variant: 'Variant',
   staff: 'Staff',
   category: 'Category',
+  journal_entry: 'Voucher entry',
 };
 
 function formatDate(value: string | null | undefined) {
@@ -197,7 +199,7 @@ export default function RecoveryPage() {
           getRowId={(item) => item.id}
           minWidth={900}
           emptyTitle="Nothing in recovery"
-          emptyDescription="Deleted customers, orders, khata entries and catalog records appear here."
+          emptyDescription="Deleted customers, orders, payments, voucher entries and catalog records appear here."
           rowActions={[
             {
               label: 'Restore',

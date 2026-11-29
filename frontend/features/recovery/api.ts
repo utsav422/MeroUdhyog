@@ -12,7 +12,8 @@ export type RecoveryEntityType =
   | 'product'
   | 'variant'
   | 'staff'
-  | 'category';
+  | 'category'
+  | 'journal_entry';
 
 export type RecoveryItem = {
   id: string;

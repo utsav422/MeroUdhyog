@@ -182,8 +182,14 @@ const NAV_GROUPS: NavGroup[] = [
         icon: <BookOpenText size={18} weight="duotone" />,
       },
       {
+        href: '/accounting/add-expense',
+        label: 'Add Expense',
+        icon: <Receipt size={18} weight="duotone" />,
+        permission: 'manage_transactions',
+      },
+      {
         href: '/accounting/journal-entry',
-        label: 'Voucher Entry',
+        label: 'Voucher Entry (Advanced)',
         icon: <Notebook size={18} weight="duotone" />,
         permission: 'manage_transactions',
       },
