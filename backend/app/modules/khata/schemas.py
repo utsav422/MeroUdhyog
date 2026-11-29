@@ -149,9 +149,15 @@ class CustomerKhataDetail(BaseModel):
     orders: list[KhataOrderRead] = Field(default_factory=list)
     payments: list[PaymentRead] = Field(default_factory=list)
     ledger: list[LedgerEntryRead] = Field(default_factory=list)
-    # Row count of the full ledger before display filters/pagination are
-    # applied (running balances are still computed over every row).
+    # Row count of the full ledger before pagination is applied (running
+    # balances are still computed over every row).
     ledger_total: int = 0
+    # Debit/credit totals and closing balance across the filtered ledger,
+    # independent of the page currently returned.
+    ledger_total_debit: Decimal = Decimal("0.00")
+    ledger_total_credit: Decimal = Decimal("0.00")
+    ledger_closing_balance: Decimal = Decimal("0.00")
+    ledger_closing_side: str = "zero"
 
 
 class ManualAllocation(BaseModel):

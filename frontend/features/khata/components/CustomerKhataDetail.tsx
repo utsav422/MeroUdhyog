@@ -35,10 +35,11 @@ import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { PAYMENT_METHODS, paymentMethodLabel } from '../constants';
 import {
   downloadReceiptPdf,
+  useCustomerFullLedger,
   useCustomerKhata,
   useVoidPayment,
 } from '../api';
-import type { LedgerSort, Payment } from '../api';
+import type { Payment } from '../api';
 import RecordPaymentModal from './RecordPaymentModal';
 import DirectDeliveryModal from './DirectDeliveryModal';
 import LedgerTable from './LedgerTable';
@@ -95,7 +96,6 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
   const [ledgerMethod, setLedgerMethod] = useState<string | null>(null);
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize, setLedgerPageSize] = useState(10);
-  const [ledgerSort, setLedgerSort] = useState<LedgerSort>('desc');
   const [activeTab, setActiveTab] = useState<string | null>('ledger');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string | null>(null);
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<string | null>(null);
@@ -109,8 +109,9 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
     search: ledgerSearch,
     ledgerLimit: ledgerPageSize,
     ledgerOffset: (ledgerPage - 1) * ledgerPageSize,
-    ledgerSort,
+    ledgerSort: 'desc',
   });
+  const fullLedgerQuery = useCustomerFullLedger(ledgerExpanded ? customerId : null);
   const voidPayment = useVoidPayment();
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [directDeliveryOpen, setDirectDeliveryOpen] = useState(false);
@@ -314,10 +315,11 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
       <LedgerTable
         ledger={detail.ledger}
         customerName={detail.customer_name}
-        sortDirection={ledgerSort}
-        onSortChange={(direction) => {
-          setLedgerSort(direction);
-          setLedgerPage(1);
+        summary={{
+          debit: detail.ledger_total_debit,
+          credit: detail.ledger_total_credit,
+          balance: detail.ledger_closing_balance,
+          side: detail.ledger_closing_side,
         }}
         onOpenInvoice={(orderId) => {
           const order = detail.orders.find((o) => o.order_id === orderId);
@@ -562,22 +564,30 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
         fullScreen
         transitionProps={{ transition: 'fade', duration: 150 }}
       >
-        <LedgerTable
-          ledger={detail.ledger}
-          customerName={detail.customer_name}
-          sortDirection={ledgerSort}
-          onSortChange={setLedgerSort}
-          onOpenInvoice={(orderId) => {
-            const order = detail.orders.find((o) => o.order_id === orderId);
-            setLedgerExpanded(false);
-            setInvoicePreview({ orderId, orderRef: order?.order_ref ?? '' });
-          }}
-          onOpenReceipt={(paymentId) => {
-            const payment = detail.payments.find((p) => p.id === paymentId);
-            setLedgerExpanded(false);
-            setReceiptPreview({ paymentId, receiptNumber: payment?.receipt_number ?? null });
-          }}
-        />
+        {fullLedgerQuery.isLoading || !fullLedgerQuery.data ? (
+          <LoadingState />
+        ) : (
+          <LedgerTable
+            ledger={fullLedgerQuery.data.ledger}
+            customerName={fullLedgerQuery.data.customer_name}
+            summary={{
+              debit: fullLedgerQuery.data.ledger_total_debit,
+              credit: fullLedgerQuery.data.ledger_total_credit,
+              balance: fullLedgerQuery.data.ledger_closing_balance,
+              side: fullLedgerQuery.data.ledger_closing_side,
+            }}
+            onOpenInvoice={(orderId) => {
+              const order = fullLedgerQuery.data?.orders.find((o) => o.order_id === orderId);
+              setLedgerExpanded(false);
+              setInvoicePreview({ orderId, orderRef: order?.order_ref ?? '' });
+            }}
+            onOpenReceipt={(paymentId) => {
+              const payment = fullLedgerQuery.data?.payments.find((p) => p.id === paymentId);
+              setLedgerExpanded(false);
+              setReceiptPreview({ paymentId, receiptNumber: payment?.receipt_number ?? null });
+            }}
+          />
+        )}
       </Modal>
 
       <RecordPaymentModal

@@ -506,10 +506,15 @@ async def test_customer_ledger_debit_credit_running_balance(client):
     assert ledger[-1]["balance"] == "15.00"
     assert ledger[-1]["balance_side"] == "dr"
 
-    # Default view is newest first: today's entries sit above yesterday's.
-    newest = await client.get(f"/api/v1/khata/customers/{customer['id']}")
-    assert newest.json()["ledger"][0]["entry_type"] == "payment"
-    assert newest.json()["ledger"][0]["balance"] == detail["outstanding"]
+    # Default view reads oldest -> newest and reports whole-ledger totals.
+    newest = (await client.get(f"/api/v1/khata/customers/{customer['id']}")).json()
+    assert [row["entry_type"] for row in newest["ledger"]] == [
+        "invoice", "invoice", "payment"
+    ]
+    assert newest["ledger"][-1]["balance"] == detail["outstanding"]
+    assert newest["ledger_total_debit"] == "40.00"
+    assert newest["ledger_total_credit"] == "25.00"
+    assert newest["ledger_closing_balance"] == detail["outstanding"]
 
     # The payer's bill number also flows through to the receipt detail.
     r = await client.get(f"/api/v1/khata/receipts/{payment['id']}")
@@ -608,7 +613,7 @@ async def test_direct_delivery_is_fully_integrated(client):
     assert datetime.fromisoformat(
         khata_order["delivered_at"].replace("Z", "+00:00")
     ) == datetime.fromisoformat(result["delivered_at"].replace("Z", "+00:00"))
-    assert [row["entry_type"] for row in detail["ledger"]] == ["payment", "invoice"]
+    assert [row["entry_type"] for row in detail["ledger"]] == ["invoice", "payment"]
 
     r = await client.get(f"/api/v1/orders/{order_id}")
     assert r.status_code == 200
@@ -723,3 +728,29 @@ async def test_khata_list_and_ledger_filters(client):
     r = await client.get(f"{detail_url}?ledger_limit=1&ledger_offset=0")
     assert r.json()["ledger_total"] == 2
     assert len(r.json()["ledger"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_customer_ledger_page_one_is_newest_and_full_call_returns_all(client):
+    await _register(client, f"t{uuid.uuid4().hex[:6]}")
+    product = await _create_product(client, "PagedLedger")
+    customer = await _create_customer(client)
+    await _setup_two_orders(client, product, customer)
+    await _pay(client, customer["id"], "5.00")
+
+    detail_url = f"/api/v1/khata/customers/{customer['id']}"
+    first = (await client.get(f"{detail_url}?ledger_limit=1&ledger_offset=0")).json()
+    assert first["ledger_total"] == 3
+    assert len(first["ledger"]) == 1
+    assert first["ledger"][0]["entry_type"] == "payment"
+    assert first["ledger_closing_balance"] == first["ledger"][0]["balance"]
+
+    second = (await client.get(f"{detail_url}?ledger_limit=1&ledger_offset=1")).json()
+    assert second["ledger"][0]["entry_type"] == "invoice"
+    assert second["ledger_total_debit"] == "40.00"
+    assert second["ledger_total_credit"] == "5.00"
+
+    full = (await client.get(f"{detail_url}?ledger_sort=asc")).json()
+    assert [row["entry_type"] for row in full["ledger"]] == [
+        "invoice", "invoice", "payment"
+    ]

@@ -1,12 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
 import { Button, Table, Text } from '@mantine/core';
-import { ArrowDown, ArrowUp, DownloadSimple, FilePdf, Receipt } from '@phosphor-icons/react';
+import { DownloadSimple, FilePdf, Receipt } from '@phosphor-icons/react';
 import { EmptyState } from '@/components/shared';
 import { downloadCsv } from '@/lib/exportCsv';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { LedgerEntry, LedgerSort } from '../api';
+import type { LedgerEntry } from '../api';
 import { paymentMethodLabel } from '../constants';
 
 function balanceLabel(balance: string, side: 'dr' | 'cr' | 'zero'): string {
@@ -33,29 +32,22 @@ function particularLabel(entry: LedgerEntry): string {
 export default function LedgerTable({
   ledger,
   customerName,
-  sortDirection,
-  onSortChange,
+  summary,
   onOpenInvoice,
   onOpenReceipt,
 }: {
   ledger: LedgerEntry[];
   customerName: string;
-  sortDirection: LedgerSort;
-  onSortChange: (direction: LedgerSort) => void;
+  summary: {
+    debit: string;
+    credit: string;
+    balance: string;
+    side: LedgerEntry['balance_side'];
+  };
   onOpenInvoice?: (orderId: string) => void;
   onOpenReceipt?: (paymentId: string) => void;
 }) {
-  const totals = useMemo(() => {
-    let debit = 0;
-    let credit = 0;
-    for (const entry of ledger) {
-      if (entry.debit) debit += Number(entry.debit);
-      if (entry.credit) credit += Number(entry.credit);
-    }
-    return { debit, credit };
-  }, [ledger]);
-
-  const closing = ledger[sortDirection === 'desc' ? 0 : ledger.length - 1];
+  const hasTotals = Number(summary.debit) !== 0 || Number(summary.credit) !== 0;
 
   const exportCsv = () => {
     const rows: Array<Array<string | number | null | undefined>> = ledger.map((entry) => [
@@ -68,17 +60,17 @@ export default function LedgerTable({
       entry.balance,
       entry.balance_side === 'zero' ? '' : entry.balance_side.toUpperCase(),
     ]);
-    if (totals.debit || totals.credit) {
+    if (hasTotals) {
       rows.push([]);
       rows.push([
         '',
         'TOTAL',
         '',
         '',
-        totals.debit.toFixed(2),
-        totals.credit.toFixed(2),
-        closing?.balance ?? '',
-        closing?.balance_side === 'zero' ? '' : closing?.balance_side.toUpperCase(),
+        Number(summary.debit).toFixed(2),
+        Number(summary.credit).toFixed(2),
+        summary.balance,
+        summary.side === 'zero' ? '' : summary.side.toUpperCase(),
       ]);
     }
     downloadCsv(`ledger-${customerName.replace(/[^\w-]+/g, '-')}.csv`, [
@@ -101,7 +93,7 @@ export default function LedgerTable({
             Ledger
           </Text>
           <Text size="xs" c="dimmed" className="mt-0.5">
-            {customerName} · debit / credit with running balance
+            {customerName} · oldest to newest with running balance
           </Text>
         </div>
         {ledger.length > 0 && (
@@ -126,22 +118,7 @@ export default function LedgerTable({
           <Table verticalSpacing="sm" horizontalSpacing="md">
             <Table.Thead>
               <Table.Tr className="text-zinc-400">
-                <Table.Th className="text-xs font-semibold uppercase tracking-wider">
-                  <button
-                    type="button"
-                    onClick={() => onSortChange(sortDirection === 'desc' ? 'asc' : 'desc')}
-                    className="inline-flex items-center gap-1 text-inherit transition-colors hover:text-zinc-700"
-                    aria-label={`Sort date ${sortDirection === 'desc' ? 'ascending' : 'descending'}`}
-                    title={`Sort date ${sortDirection === 'desc' ? 'ascending' : 'descending'}`}
-                  >
-                    Date
-                    {sortDirection === 'desc' ? (
-                      <ArrowDown size={13} weight="bold" />
-                    ) : (
-                      <ArrowUp size={13} weight="bold" />
-                    )}
-                  </button>
-                </Table.Th>
+                <Table.Th className="text-xs font-semibold uppercase tracking-wider">Date</Table.Th>
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider">Particulars</Table.Th>
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider">Ref</Table.Th>
                 <Table.Th className="text-xs font-semibold uppercase tracking-wider">Money Recipient Bill No.</Table.Th>
@@ -203,26 +180,24 @@ export default function LedgerTable({
                 );
               })}
             </Table.Tbody>
-            {(totals.debit !== 0 || totals.credit !== 0) && (
+            {hasTotals && (
               <Table.Tfoot>
                 <Table.Tr className="bg-zinc-50/70">
                   <Table.Td colSpan={4} fw={700} className="text-zinc-800">
                     Total
                   </Table.Td>
                   <Table.Td ta="right" fw={700} className="text-zinc-900">
-                    {formatMoney(totals.debit)}
+                    {formatMoney(summary.debit)}
                   </Table.Td>
                   <Table.Td ta="right" fw={700} className="text-zinc-900">
-                    {formatMoney(totals.credit)}
+                    {formatMoney(summary.credit)}
                   </Table.Td>
                   <Table.Td
                     ta="right"
                     fw={700}
-                    className={
-                      closing?.balance_side === 'cr' ? 'text-success-700' : 'text-zinc-900'
-                    }
+                    className={summary.side === 'cr' ? 'text-success-700' : 'text-zinc-900'}
                   >
-                    {closing ? balanceLabel(closing.balance, closing.balance_side) : '—'}
+                    {balanceLabel(summary.balance, summary.side)}
                   </Table.Td>
                 </Table.Tr>
               </Table.Tfoot>

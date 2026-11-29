@@ -214,9 +214,14 @@ class KhataService:
             search=search,
         )
         ledger_total = len(visible_ledger)
+        ledger_total_debit = sum((row.debit or ZERO for row in visible_ledger), ZERO)
+        ledger_total_credit = sum((row.credit or ZERO for row in visible_ledger), ZERO)
+        closing_row = visible_ledger[-1] if visible_ledger else None
         if ledger_sort == "desc":
-            visible_ledger.sort(key=lambda row: row.date, reverse=True)
-        if ledger_limit is not None:
+            page_end = max(0, ledger_total - ledger_offset)
+            page_size = ledger_limit if ledger_limit is not None else ledger_total
+            visible_ledger = visible_ledger[max(0, page_end - page_size) : page_end]
+        elif ledger_limit is not None:
             visible_ledger = visible_ledger[ledger_offset : ledger_offset + ledger_limit]
         return CustomerKhataDetail(
             customer_id=customer.id,
@@ -238,6 +243,10 @@ class KhataService:
             payments=payment_reads,
             ledger=visible_ledger,
             ledger_total=ledger_total,
+            ledger_total_debit=_q2(ledger_total_debit),
+            ledger_total_credit=_q2(ledger_total_credit),
+            ledger_closing_balance=_q2(closing_row.balance) if closing_row else ZERO,
+            ledger_closing_side=closing_row.balance_side if closing_row else "zero",
         )
 
     @staticmethod

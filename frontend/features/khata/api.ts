@@ -107,6 +107,10 @@ export type CustomerKhataDetail = {
   payments: Payment[];
   ledger: LedgerEntry[];
   ledger_total: number;
+  ledger_total_debit: string;
+  ledger_total_credit: string;
+  ledger_closing_balance: string;
+  ledger_closing_side: LedgerEntry['balance_side'];
 };
 
 export type RecordPaymentInput = {
@@ -340,6 +344,17 @@ export function useCustomerKhata(
     queryKey: [...khataKeys.customer(id ?? ''), filters],
     queryFn: () => apiClient.get<CustomerKhataDetail>(`/khata/customers/${id}${suffix ? `?${suffix}` : ''}`),
     enabled: isEnabled && !!id,
+    placeholderData: keepPreviousData,
+    refetchInterval: REALTIME_FALLBACK_POLL_MS,
+    refetchIntervalInBackground: false,
+  });
+}
+
+export function useCustomerFullLedger(id: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [...khataKeys.customer(id ?? ''), 'full-ledger'],
+    queryFn: () => apiClient.get<CustomerKhataDetail>(`/khata/customers/${id}?ledger_sort=asc`),
+    enabled: enabled && !!id,
     placeholderData: keepPreviousData,
     refetchInterval: REALTIME_FALLBACK_POLL_MS,
     refetchIntervalInBackground: false,
