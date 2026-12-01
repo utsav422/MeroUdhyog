@@ -64,12 +64,11 @@ async def test_pl_from_ledger(client):
     body = r.json()
     assert body["revenue"] == "1000.00"
     assert body["operating_expenses"] == "150.00"
-    # No order items -> cogs falls back to purchases (zero here).
     assert body["cogs"] == "0.00"
     assert body["gross_profit"] == "1000.00"
     assert body["net_profit"] == "850.00"
     assert body["net_margin_pct"] == "85.00"
-    assert body["cogs_basis"] == "purchases"
+    assert body["cogs_basis"] == "gl"
 
 
 @pytest.mark.asyncio
@@ -87,7 +86,7 @@ async def test_pl_receipt_is_not_revenue(client):
 
 
 @pytest.mark.asyncio
-async def test_pl_purchase_used_as_cogs_fallback(client):
+async def test_pl_purchase_does_not_create_automatic_cogs(client):
     await _fresh_tenant(client)
     await _add_tx(client, type="sale", amount="1000.00", transaction_date="2026-05-10T12:00:00Z")
     await _add_tx(client, type="purchase", amount="400.00", transaction_date="2026-05-12T12:00:00Z")
@@ -97,9 +96,9 @@ async def test_pl_purchase_used_as_cogs_fallback(client):
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["cogs"] == "400.00"
-    assert body["gross_profit"] == "600.00"
-    assert body["cogs_basis"] == "purchases"
+    assert body["cogs"] == "0.00"
+    assert body["gross_profit"] == "1000.00"
+    assert body["cogs_basis"] == "gl"
 
 
 # ---- trial balance --------------------------------------------------------------

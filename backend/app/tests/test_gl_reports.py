@@ -115,10 +115,14 @@ async def test_gl_profit_loss_uses_journal_net_of_vat(client):
     assert body["gross_profit"] == "900.00"
     assert body["operating_expenses"] == "200.00"
     assert body["net_profit"] == "700.00"
+    expense = next(
+        line for line in body["expenses"] if line["name"] == "Miscellaneous Expenses"
+    )
+    assert expense["amount"] == "200.00"
 
 
 @pytest.mark.asyncio
-async def test_gl_profit_loss_posts_cogs_when_cost_is_known(client):
+async def test_gl_profit_loss_ignores_automatic_sale_cogs(client):
     await _register(client, f"g{uuid.uuid4().hex[:6]}")
     await _add(
         client,
@@ -132,9 +136,39 @@ async def test_gl_profit_loss_posts_cogs_when_cost_is_known(client):
         "/api/v1/accounting/gl/profit-loss"
         "?date_from=2026-05-01&date_to=2026-05-31",
     )
-    assert body["cogs"] == "400.00"
-    assert body["gross_profit"] == "600.00"
-    assert body["net_profit"] == "600.00"
+    assert body["cogs"] == "0.00"
+    assert body["gross_profit"] == "1000.00"
+    assert body["net_profit"] == "1000.00"
+
+
+@pytest.mark.asyncio
+async def test_gl_profit_loss_names_salary_and_direct_labour_expenses(client):
+    await _register(client, f"g{uuid.uuid4().hex[:6]}")
+    await _add(
+        client,
+        type="expense",
+        amount="100.00",
+        metadata={"account_code": "6010"},
+        transaction_date="2026-05-10T12:00:00Z",
+    )
+    await _add(
+        client,
+        type="expense",
+        amount="50.00",
+        metadata={"account_code": "5030"},
+        transaction_date="2026-05-11T12:00:00Z",
+    )
+
+    body = await _get(
+        client,
+        "/api/v1/accounting/gl/profit-loss"
+        "?date_from=2026-05-01&date_to=2026-05-31",
+    )
+    amounts = {line["name"]: line["amount"] for line in body["expenses"]}
+    assert amounts["Salaries & Wages"] == "100.00"
+    assert amounts["Direct Labour"] == "50.00"
+    assert body["cogs"] == "50.00"
+    assert body["operating_expenses"] == "100.00"
 
 
 @pytest.mark.asyncio

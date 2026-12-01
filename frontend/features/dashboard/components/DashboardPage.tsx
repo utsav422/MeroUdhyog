@@ -464,26 +464,21 @@ export default function DashboardPage() {
   }, [categoriesQuery.data]);
 
   const kpis = useMemo(() => {
-    const revenuePaid = moneyOrders
-      .filter((o) => o.payment_status === 'paid')
-      .reduce(
-        (s, o) =>
-          s +
-          (productId || variantId
-            ? o.items.reduce((sum, item) => sum + Number(item.amount || 0), 0)
-            : Number(o.total_amount || 0)),
-        0,
-      );
-    const revenuePending = moneyOrders
-      .filter((o) => o.payment_status !== 'paid')
-      .reduce(
-        (s, o) =>
-          s +
-          (productId || variantId
-            ? o.items.reduce((sum, item) => sum + Number(item.amount || 0), 0)
-            : Number(o.total_amount || 0)),
-        0,
-      );
+    const orderRevenue = (o: (typeof moneyOrders)[number]) =>
+      productId || variantId
+        ? o.items.reduce((sum, item) => sum + Number(item.amount || 0), 0)
+        : Number(o.total_amount || 0);
+    let revenueTotal = 0;
+    let revenuePaid = 0;
+    for (const o of moneyOrders) {
+      const total = orderRevenue(o);
+      const orderTotal = money(Number(o.total_amount || 0));
+      const orderPaid = money(Number(o.amount_paid || 0));
+      const paidRatio = orderTotal > 0 ? Math.min(1, Math.max(0, orderPaid / orderTotal)) : 0;
+      revenueTotal += total;
+      revenuePaid += total * paidRatio;
+    }
+    const revenuePending = Math.max(0, revenueTotal - revenuePaid);
     const activeDeliveries = deliveries.filter(
       (d) => !['delivered', 'failed', 'pending_assignment'].includes(d.status),
     ).length;
@@ -494,8 +489,9 @@ export default function DashboardPage() {
         ? Math.round((orders.filter((o) => o.payment_status === 'paid').length / orders.length) * 100)
         : 0;
     return {
-      revenue: revenuePaid,
-      revenuePending,
+      revenue: money(revenueTotal),
+      revenuePaid: money(revenuePaid),
+      revenuePending: money(revenuePending),
       orders: orders.length,
       pendingOrders,
       completedOrders,
@@ -509,7 +505,6 @@ export default function DashboardPage() {
   const revenueByDay = useMemo(() => {
     const map = new Map<string, number>();
     for (const o of moneyOrders) {
-      if (o.payment_status !== 'paid') continue;
       const day = (o.created_at ?? '').slice(0, 10);
       if (!day) continue;
       const revenue =
@@ -876,7 +871,7 @@ export default function DashboardPage() {
             {formatMoney(kpis.revenue)}
           </p>
           <p className="mt-1 text-xs font-medium text-[var(--muted)]">
-            {formatMoney(kpis.revenuePending)} pending
+            {formatMoney(kpis.revenuePaid)} paid · {formatMoney(kpis.revenuePending)} pending
           </p>
         </div>
         <div className="rounded-2xl bg-[var(--surface-1)] p-4">

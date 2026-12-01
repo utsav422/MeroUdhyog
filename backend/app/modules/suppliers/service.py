@@ -348,56 +348,9 @@ class SupplierService:
         return account_id
 
     async def _post_bill(self, bill: SupplierBill) -> None:
-        if await self.posting.active_entry_for_source("supplier_bill", bill.id):
-            return
-        gross = _q2((bill.subtotal or ZERO) + (bill.tax_amount or ZERO))
-        if gross <= ZERO:
-            return
-        is_purchase = bill.bill_type == "purchase"
-        debit_code = "1050" if is_purchase else "6190"
-        lines = [
-            ManualPostingLine(
-                account_id=await self._account_id(debit_code),
-                debit=_q2(bill.subtotal),
-                description="Supplier bill subtotal",
-            )
-        ]
-        if bill.tax_amount and bill.tax_amount > ZERO:
-            lines.append(
-                ManualPostingLine(
-                    account_id=await self._account_id("1070"),
-                    debit=_q2(bill.tax_amount),
-                    description="VAT input",
-                )
-            )
-        if bill.tds_amount and bill.tds_amount > ZERO:
-            lines.append(
-                ManualPostingLine(
-                    account_id=await self._account_id("2040"),
-                    credit=_q2(bill.tds_amount),
-                    description="TDS payable",
-                    party_type="supplier",
-                    party_id=bill.supplier_id,
-                )
-            )
-        lines.append(
-            ManualPostingLine(
-                account_id=await self._account_id("2010"),
-                credit=_q2(bill.total_amount),
-                description=bill.bill_number,
-                party_type="supplier",
-                party_id=bill.supplier_id,
-            )
-        )
-        await self.posting.post_manual(
-            entry_date=bill.bill_date.date(),
-            voucher_type="purchase" if is_purchase else "expense",
-            lines=lines,
-            reference=bill.external_id or bill.bill_number,
-            narration=bill.description,
-            source_type="supplier_bill",
-            source_id=bill.id,
-        )
+        # Expense/COGS is recognized when supplier payment is made (cash basis).
+        # Keep bill as an operational record; no GL posting on bill creation.
+        return
 
     async def _post_payment(
         self, payment: SupplierPayment, allocations: list[tuple[SupplierBill, Decimal]]
@@ -407,16 +360,50 @@ class SupplierService:
         applied = sum((_q2(amount) for _, amount in allocations), ZERO)
         advance = _q2(payment.amount - applied)
         lines: list[ManualPostingLine] = []
-        if applied > ZERO:
+        payment_code = "1020" if payment.method.lower() in BANK_METHODS else "1010"
+
+        for bill, amount in allocations:
+            amt = _q2(amount)
+            if amt <= ZERO:
+                continue
+            total = _q2(bill.total_amount or ZERO)
+            ratio = (amt / total) if total > ZERO else ZERO
+            subtotal = _q2((bill.subtotal or ZERO) * ratio)
+            tax = _q2((bill.tax_amount or ZERO) * ratio)
+            tds = _q2((bill.tds_amount or ZERO) * ratio)
+            # Keep allocated amount fully explained by adjusting subtotal for rounding.
+            subtotal = _q2(amt - tax + tds)
+            debit_code = "5000" if bill.bill_type == "purchase" else "6190"
             lines.append(
                 ManualPostingLine(
-                    account_id=await self._account_id("2010"),
-                    debit=_q2(applied),
-                    description="Settlement of supplier bills",
+                    account_id=await self._account_id(debit_code),
+                    debit=subtotal,
+                    description=f"Supplier payment: {bill.bill_number}",
                     party_type="supplier",
                     party_id=payment.supplier_id,
                 )
             )
+            if tax > ZERO:
+                lines.append(
+                    ManualPostingLine(
+                        account_id=await self._account_id("1070"),
+                        debit=tax,
+                        description=f"VAT input: {bill.bill_number}",
+                        party_type="supplier",
+                        party_id=payment.supplier_id,
+                    )
+                )
+            if tds > ZERO:
+                lines.append(
+                    ManualPostingLine(
+                        account_id=await self._account_id("2040"),
+                        credit=tds,
+                        description=f"TDS payable: {bill.bill_number}",
+                        party_type="supplier",
+                        party_id=payment.supplier_id,
+                    )
+                )
+
         if advance > ZERO:
             lines.append(
                 ManualPostingLine(
@@ -427,7 +414,7 @@ class SupplierService:
                     party_id=payment.supplier_id,
                 )
             )
-        payment_code = "1020" if payment.method.lower() in BANK_METHODS else "1010"
+
         lines.append(
             ManualPostingLine(
                 account_id=await self._account_id(payment_code),

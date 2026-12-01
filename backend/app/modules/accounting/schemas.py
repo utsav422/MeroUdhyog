@@ -43,7 +43,7 @@ class ProfitLossResponse(BaseModel):
     net_profit: Decimal
     gross_margin_pct: Decimal
     net_margin_pct: Decimal
-    cogs_basis: str  # "cost_price" | "purchases"
+    cogs_basis: str  # "cost_price" | "purchases" | "gl"
     lines: list[PLLine]
 
 

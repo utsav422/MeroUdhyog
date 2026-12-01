@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -510,6 +510,7 @@ class AccountingRepository:
         date_from: date | None = None,
         date_to: date | None = None,
         exclude_voucher_types: list[str] | None = None,
+        exclude_cogs_source_types: list[str] | None = None,
     ) -> list[AccountMovement]:
         conditions = [
             JournalEntry.tenant_id == self.tenant_id,
@@ -521,6 +522,14 @@ class AccountingRepository:
             conditions.append(JournalEntry.entry_date <= date_to)
         if exclude_voucher_types:
             conditions.append(JournalEntry.voucher_type.notin_(exclude_voucher_types))
+        if exclude_cogs_source_types:
+            conditions.append(
+                or_(
+                    Account.code != "5000",
+                    JournalEntry.source_type.is_(None),
+                    JournalEntry.source_type.notin_(exclude_cogs_source_types),
+                )
+            )
         rows = await self.session.execute(
             select(
                 Account.id,

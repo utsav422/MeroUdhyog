@@ -256,18 +256,9 @@ async def test_supplier_gl_posting_and_reversal(client):
     bill = bill_response.json()
     assert bill["total_amount"] == "108.00"
 
+    # Bills are operational records; expense/COGS is recognized on payment.
     purchase_entries = await _journal_entries(client, "purchase")
-    bill_entry = next(
-        entry for entry in purchase_entries if entry["source_id"] == bill["id"]
-    )
-    assert bill_entry["source_type"] == "supplier_bill"
-    assert bill_entry["reference"] == f"supplier-bill:{bill['bill_number']}"
-    bill_lines = {line["account_id"]: line for line in bill_entry["lines"]}
-    assert bill_lines[accounts["1050"]]["debit"] == "100.00"
-    assert bill_lines[accounts["1070"]]["debit"] == "13.00"
-    assert bill_lines[accounts["2040"]]["credit"] == "5.00"
-    assert bill_lines[accounts["2010"]]["credit"] == "108.00"
-    assert bill_lines[accounts["2010"]]["party_id"] == supplier["id"]
+    assert not any(entry["source_id"] == bill["id"] for entry in purchase_entries)
 
     payment = await _pay(
         client, supplier["id"], "50.00", method="bank_transfer"
@@ -278,8 +269,21 @@ async def test_supplier_gl_posting_and_reversal(client):
     )
     assert payment_entry["source_type"] == "supplier_payment"
     payment_lines = {line["account_id"]: line for line in payment_entry["lines"]}
-    assert payment_lines[accounts["2010"]]["debit"] == "50.00"
+    assert payment_lines[accounts["5000"]]["debit"] == "46.29"
+    assert payment_lines[accounts["1070"]]["debit"] == "6.02"
+    assert payment_lines[accounts["2040"]]["credit"] == "2.31"
     assert payment_lines[accounts["1020"]]["credit"] == "50.00"
+
+    pl = await client.get(
+        "/api/v1/accounting/gl/profit-loss?date_from=2026-01-01&date_to=2026-12-31"
+    )
+    assert pl.status_code == 200, pl.text
+    pl_body = pl.json()
+    assert pl_body["cogs"] == "46.29"
+    cogs_line = next(
+        line for line in pl_body["expenses"] if line["name"] == "Cost of Goods Sold"
+    )
+    assert cogs_line["amount"] == "46.29"
 
     voided = await client.post(
         f"/api/v1/suppliers/payments/{payment['id']}/void",
@@ -294,7 +298,9 @@ async def test_supplier_gl_posting_and_reversal(client):
     assert reversal["reversal_of_id"] == payment_entry["id"]
     assert reversal["reference"] == payment_entry["entry_no"]
     reversal_lines = {line["account_id"]: line for line in reversal["lines"]}
-    assert reversal_lines[accounts["2010"]]["credit"] == "50.00"
+    assert reversal_lines[accounts["5000"]]["credit"] == "46.29"
+    assert reversal_lines[accounts["1070"]]["credit"] == "6.02"
+    assert reversal_lines[accounts["2040"]]["debit"] == "2.31"
     assert reversal_lines[accounts["1020"]]["debit"] == "50.00"
 
     duplicate_void = await client.post(
@@ -397,17 +403,13 @@ async def test_supplier_bill_update_delete_and_payment_guard(client):
     assert payload["total_amount"] == "73.00"
     assert payload["lines"][0]["unit_price"] == "20.00"
 
+    # Bill updates do not create GL entries in payment-based accounting.
     entries = [
         entry
         for entry in await _journal_entries(client, "purchase")
         if entry["source_id"] == bill["id"]
     ]
-    active = [entry for entry in entries if entry["status"] == "posted"]
-    assert len(active) == 1
-    active_lines = {line["account_id"]: line for line in active[0]["lines"]}
-    accounts = await _accounts_by_code(client)
-    assert active_lines[accounts["1050"]]["debit"] == "60.00"
-    assert active_lines[accounts["2010"]]["credit"] == "73.00"
+    assert not [entry for entry in entries if entry["status"] == "posted"]
 
     paid = await _pay(client, supplier["id"], "73.00")
     assert paid["allocations"][0]["bill_id"] == bill["id"]
@@ -431,10 +433,15 @@ async def test_supplier_bill_update_delete_and_payment_guard(client):
     assert detail["bills"] == []
     assert detail["total_billed"] == "0.00"
 
-    entries = [
+    payment_entries = [
         entry
-        for entry in await _journal_entries(client, "purchase")
-        if entry["source_id"] == bill["id"]
+        for entry in await _journal_entries(client, "payment")
+        if entry["source_id"] == paid["id"]
     ]
-    assert entries
-    assert all(entry["status"] == "void" for entry in entries)
+    reversal_entries = [
+        entry
+        for entry in await _journal_entries(client, "reversal")
+        if entry["source_id"] == paid["id"]
+    ]
+    assert payment_entries
+    assert reversal_entries

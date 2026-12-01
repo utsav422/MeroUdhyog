@@ -5,8 +5,8 @@ and inventory — no new double-entry book is maintained:
 
 - **Trial Balance** (as-of): lists each account with its net debit/credit so the
   books can be proven to balance.
-- **Profit & Loss** (period): revenue from ``sale`` transactions, COGS on a
-  cost-price basis (falling back to purchases), opex from ``expense`` rows.
+- **Profit & Loss** (period): revenue from ``sale`` transactions; no automatic
+  cost-price COGS, opex from ``expense`` rows.
 - **Balance Sheet** (as-of, cash basis): assets/liabilities/equity built from
   ledger cash, open receivables, inventory at cost, and the tenant's configured
   opening balances; retained earnings carries the running profit so it balances.
@@ -240,9 +240,7 @@ class AccountingService:
             elif t.type == "expense":
                 expenses += amount
 
-        cogs, used_cost_price = await self.repo.cost_of_goods_sold(
-            date_from=date_from, date_to=date_to
-        )
+        cogs = ZERO
 
         revenue = _q(revenue)
         cogs = _q(cogs)
@@ -255,11 +253,7 @@ class AccountingService:
 
         lines = [
             schemas.PLLine(label="Revenue (Sales)", amount=revenue, key="revenue"),
-            schemas.PLLine(
-                label="Cost of Goods Sold" + ("" if used_cost_price else " (from purchases)"),
-                amount=cogs,
-                key="cogs",
-            ),
+            schemas.PLLine(label="Cost of Goods Sold", amount=cogs, key="cogs"),
             schemas.PLLine(label="Gross Profit", amount=gross_profit, key="gross_profit"),
             schemas.PLLine(label="Operating Expenses", amount=expenses, key="operating_expenses"),
             schemas.PLLine(label="Net Profit", amount=net_profit, key="net_profit"),
@@ -274,7 +268,7 @@ class AccountingService:
             net_profit=net_profit,
             gross_margin_pct=gross_margin,
             net_margin_pct=net_margin,
-            cogs_basis="cost_price" if used_cost_price else "purchases",
+            cogs_basis="gl",
             lines=lines,
         )
 

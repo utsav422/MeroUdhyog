@@ -163,6 +163,7 @@ class GLReportService:
             date_from=date_from,
             date_to=date_to,
             exclude_voucher_types=["closing"],
+            exclude_cogs_source_types=["transaction"],
         )
         income: list[schemas.GLReportLine] = []
         expenses: list[schemas.GLReportLine] = []

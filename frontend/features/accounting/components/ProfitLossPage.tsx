@@ -17,6 +17,11 @@ export default function ProfitLossPage() {
   const query = useProfitLoss(filters, engine);
   const money = useMoney('NPR');
   const data = query.data;
+  const detailLines = (data?.lines ?? []).filter(
+    (line) => /^\d{4}$/.test(line.key ?? '') && !line.key?.startsWith('4'),
+  );
+  const cogsLines = detailLines.filter((line) => line.key?.startsWith('50'));
+  const operatingExpenseLines = detailLines.filter((line) => !line.key?.startsWith('50'));
 
   const handleExport = () => {
     const rows = (data?.lines ?? []).map((l) => [l.label, l.amount]);
@@ -32,7 +37,7 @@ export default function ProfitLossPage() {
     <div>
       <PageHeader
         title="Profit & Loss"
-        subtitle="Revenue, cost of goods sold and expenses for the period — cost of making versus selling price."
+        subtitle="Revenue, supplier-paid cost of goods and named expenses for the period."
         actions={
           <Badge variant="light" color={engine === 'gl' ? 'green' : 'gray'}>
             {engine === 'gl' ? 'General ledger' : 'Legacy engine'}
@@ -93,28 +98,66 @@ export default function ProfitLossPage() {
             <StatementSection
               title="Cost of Sales"
               footer={
+                <>
+                  <AmountRow
+                    label="Total Cost of Sales"
+                    amount={money(data?.cogs ?? '0')}
+                    strong
+                  />
+                  <AmountRow
+                    label="Gross Profit"
+                    amount={money(data?.gross_profit ?? '0')}
+                    strong
+                  />
+                </>
+              }
+            >
+              {cogsLines.length ? (
+                cogsLines.map((line) => (
+                  <AmountRow
+                    key={`${line.key}-${line.label}`}
+                    label={line.label}
+                    amount={money(line.amount)}
+                    indent
+                    muted
+                  />
+                ))
+              ) : (
                 <AmountRow
-                  label="Gross Profit"
-                  amount={money(data?.gross_profit ?? '0')}
+                  label="Cost of Goods Sold"
+                  amount={money(data?.cogs ?? '0')}
+                  muted
+                />
+              )}
+            </StatementSection>
+
+            <StatementSection
+              title="Operating Expenses"
+              footer={
+                <AmountRow
+                  label="Total Operating Expenses"
+                  amount={money(data?.operating_expenses ?? '0')}
                   strong
                 />
               }
             >
-              <AmountRow
-                label={`Cost of Goods Sold${
-                  data?.cogs_basis === 'purchases' ? ' (from purchases)' : ''
-                }`}
-                amount={money(data?.cogs ?? '0')}
-                muted
-              />
-            </StatementSection>
-
-            <StatementSection title="Operating Expenses">
-              <AmountRow
-                label="Operating Expenses"
-                amount={money(data?.operating_expenses ?? '0')}
-                muted
-              />
+              {operatingExpenseLines.length ? (
+                operatingExpenseLines.map((line) => (
+                  <AmountRow
+                    key={`${line.key}-${line.label}`}
+                    label={line.label}
+                    amount={money(line.amount)}
+                    indent
+                    muted
+                  />
+                ))
+              ) : (
+                <AmountRow
+                  label="Operating Expenses"
+                  amount={money(data?.operating_expenses ?? '0')}
+                  muted
+                />
+              )}
             </StatementSection>
 
             <div className="mt-2 flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3">
@@ -129,7 +172,11 @@ export default function ProfitLossPage() {
             <p className="mt-4 text-xs text-[var(--muted)]">
               Gross margin {Number(data?.gross_margin_pct ?? 0).toFixed(1)}% · Net margin{' '}
               {Number(data?.net_margin_pct ?? 0).toFixed(1)}% · COGS basis:{' '}
-              {data?.cogs_basis === 'cost_price' ? 'variant cost price' : data?.cogs_basis === 'gl' ? 'general ledger' : 'purchases'}
+              {data?.cogs_basis === 'gl'
+                ? 'supplier payments / GL'
+                : data?.cogs_basis === 'cost_price'
+                  ? 'variant cost price'
+                  : 'purchases'}
             </p>
           </>
         )}
