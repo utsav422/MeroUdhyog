@@ -17,6 +17,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
+  Buildings,
   Camera,
   FloppyDisk,
   LockKey,
@@ -26,6 +27,7 @@ import {
 import { apiAssetUrl } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { ErrorState, LoadingState, LocationPicker, PageHeader } from '@/components/shared';
+import { useBillTemplate, useUpdateBillTemplate } from '@/features/khata/api';
 import { useProfile, useRemoveAvatar, useUpdateProfile, useUploadAvatar } from '../api';
 import type { UserProfile } from '../api';
 
@@ -73,41 +75,62 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
   const update = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
   const removeAvatar = useRemoveAvatar();
+  const billTemplate = useBillTemplate();
+  const updateTemplate = useUpdateBillTemplate();
   const [fullName, setFullName] = useState(profile.full_name);
   const [location, setLocation] = useState<LatLng>(locationFromProfile(profile));
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [businessName, setBusinessName] = useState('');
+  const [businessPan, setBusinessPan] = useState('');
+  const [businessAddress, setBusinessAddress] = useState('');
+  const [businessTouched, setBusinessTouched] = useState(false);
 
   const savedLocation = locationFromProfile(profile);
   const nameChanged = fullName.trim() !== profile.full_name;
   const locationChanged = !sameLocation(location, savedLocation);
+  const template = billTemplate.data;
+  const resolvedBusinessName = businessTouched ? businessName : (template?.business_name ?? '');
+  const resolvedBusinessPan = businessTouched ? businessPan : (template?.tax_id ?? '');
+  const resolvedBusinessAddress = businessTouched ? businessAddress : (template?.address ?? '');
+  const businessChanged = !!template && (
+    resolvedBusinessName !== (template.business_name ?? '') ||
+    resolvedBusinessPan !== (template.tax_id ?? '') ||
+    resolvedBusinessAddress !== (template.address ?? '')
+  );
   const canSave =
-    fullName.trim().length > 0 && (nameChanged || locationChanged) && !update.isPending;
+    (fullName.trim().length > 0 && (nameChanged || locationChanged)) || businessChanged;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!canSave) return;
-    update.mutate(
-      {
-        full_name: fullName.trim(),
-        latitude: location?.lat ?? null,
-        longitude: location?.lng ?? null,
-      },
-      {
-        onSuccess: () => {
-          setFullName((name) => name.trim());
-          notifications.show({
-            color: 'success',
-            title: 'Profile updated',
-            message: 'Your details and saved location were updated.',
-          });
-        },
-        onError: (error) =>
-          notifications.show({
-            color: 'red',
-            title: 'Could not save profile',
-            message: errorMessage(error),
-          }),
-      },
-    );
+    try {
+      if (fullName.trim().length > 0 && (nameChanged || locationChanged)) {
+        await update.mutateAsync({
+          full_name: fullName.trim(),
+          latitude: location?.lat ?? null,
+          longitude: location?.lng ?? null,
+        });
+        setFullName((name) => name.trim());
+      }
+      if (businessChanged) {
+        await updateTemplate.mutateAsync({
+          business_name: resolvedBusinessName || null,
+          tax_id: resolvedBusinessPan || null,
+          address: resolvedBusinessAddress || null,
+        });
+        setBusinessTouched(false);
+      }
+      notifications.show({
+        color: 'success',
+        title: 'Profile updated',
+        message: 'Your profile and business details were saved.',
+      });
+    } catch (error) {
+      notifications.show({
+        color: 'red',
+        title: 'Could not save profile',
+        message: errorMessage(error),
+      });
+    }
   };
 
   const handleAvatarUpload = () => {
@@ -154,9 +177,9 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
         actions={
           <Button
             leftSection={<FloppyDisk size={16} />}
-            onClick={handleSave}
-            loading={update.isPending}
-            disabled={!canSave}
+            onClick={() => void handleSave()}
+            loading={update.isPending || updateTemplate.isPending}
+            disabled={!canSave || update.isPending || updateTemplate.isPending || billTemplate.isLoading}
           >
             Save changes
           </Button>
@@ -273,7 +296,7 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
               className="mt-5 space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                handleSave();
+                void handleSave();
               }}
             >
               <TextInput
@@ -297,6 +320,46 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
                 description="Roles are managed by an administrator."
               />
             </form>
+          </Paper>
+
+          <Paper radius="lg" withBorder p="xl">
+            <Group gap="sm" align="center">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                <Buildings size={18} weight="duotone" />
+              </span>
+              <div>
+                <Title order={2} size="h4">
+                  Business details
+                </Title>
+                <Text size="sm" c="dimmed">
+                  These are used as default letterhead details on bills and printable documents.
+                </Text>
+              </div>
+            </Group>
+
+            <div className="mt-5 space-y-4">
+              <TextInput
+                label="Business name"
+                placeholder="Your business name"
+                value={resolvedBusinessName}
+                onChange={(e) => { setBusinessTouched(true); setBusinessName(e.currentTarget.value); }}
+              />
+              <TextInput
+                label="PAN / VAT no."
+                placeholder="PAN or VAT number"
+                value={resolvedBusinessPan}
+                onChange={(e) => { setBusinessTouched(true); setBusinessPan(e.currentTarget.value); }}
+              />
+              <TextInput
+                label="Business location / address"
+                placeholder="Business address"
+                value={resolvedBusinessAddress}
+                onChange={(e) => { setBusinessTouched(true); setBusinessAddress(e.currentTarget.value); }}
+              />
+              <Text size="xs" c="dimmed">
+                Saved to Bill Format defaults. You can fine-tune logo/signature in Settings &gt; Bill format.
+              </Text>
+            </div>
           </Paper>
 
           <Paper radius="lg" withBorder p="xl">

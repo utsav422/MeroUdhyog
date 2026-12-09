@@ -239,7 +239,7 @@ async def get_invoice_pdf(
 async def get_bill_template(
     db=Depends(get_db),
     tenant_id=Depends(get_current_tenant_id),
-    _=Depends(require_permission(Permissions.MANAGE_BILL_TEMPLATE)),
+    _=Depends(require_any_permission(Permissions.MANAGE_BILL_TEMPLATE, Permissions.MANAGE_SETTINGS, Permissions.VIEW_ALL)),
 ):
     service = await _service(db, tenant_id)
     return await service.get_template_read()
@@ -251,7 +251,7 @@ async def update_bill_template(
     db=Depends(get_db),
     tenant_id=Depends(get_current_tenant_id),
     user_id=Depends(get_current_user_id),
-    _=Depends(require_permission(Permissions.MANAGE_BILL_TEMPLATE)),
+    _=Depends(require_any_permission(Permissions.MANAGE_BILL_TEMPLATE, Permissions.MANAGE_SETTINGS)),
 ):
     service = await _service(db, tenant_id, user_id)
     return await service.update_template(data)
