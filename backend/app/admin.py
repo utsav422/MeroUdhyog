@@ -43,6 +43,7 @@ from app.modules.categories.models import Category  # noqa: E402
 from app.modules.customer_prices.models import CustomerPrice  # noqa: E402
 from app.modules.customers.models import Customer  # noqa: E402
 from app.modules.deliveries.models import Delivery, DeliveryLocation  # noqa: E402
+from app.modules.documents.models import Document  # noqa: E402
 from app.modules.finance.models import MonthlyFinancialSummary  # noqa: E402
 from app.modules.imports.models import ImportBatch, ImportRowError  # noqa: E402
 from app.modules.khata.models import (  # noqa: E402
@@ -56,7 +57,7 @@ from app.modules.notifications.models import (  # noqa: E402
     PushSubscription,
 )
 from app.modules.orders.models import Order, OrderItem  # noqa: E402
-from app.modules.predictions.models import OrderHistory  # noqa: E402
+from app.modules.predictions.models import OrderHistory, PredictionIgnore  # noqa: E402
 from app.modules.products.models import (  # noqa: E402
     InventoryMovement,
     Product,
@@ -78,6 +79,19 @@ from app.modules.tenants.models import Tenant  # noqa: E402
 from app.modules.transaction_types.models import TransactionType  # noqa: E402
 from app.modules.transactions.models import Transaction  # noqa: E402
 from app.modules.users.models import User  # noqa: E402
+from app.modules.accounting.models import (  # noqa: E402
+    Account,
+    AccountingAuditLog,
+    AccountingPeriod,
+    AccountingSettings,
+    BankAccount,
+    BankStatementLine,
+    FiscalYear,
+    JournalEntry,
+    JournalLine,
+    PostingRule,
+    PostingRuleLine,
+)
 
 ADMIN_PATH = f"/{_admin_settings.ADMIN_PREFIX}"
 
@@ -597,7 +611,7 @@ class NotificationAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
             WidgetType.Select,
             {
                 "options": _select_options(
-                    ["delivery", "order", "payment", "prediction", "stock", "system"]
+                    ["delivery", "document", "order", "payment", "prediction", "stock", "system"]
                 ),
             },
         ),
@@ -717,6 +731,116 @@ class SupplierPaymentAllocationAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmi
         return False
 
 
+class DocumentAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Management"
+    list_display = (
+        "name", "category", "reference_no", "issue_date", "renew_date", "status",
+        "created_at", "tenant", "tenant_name",
+    )
+    list_display_links = ("name",)
+    list_filter = ("status", "category", "tenant")
+    search_fields = ("name", "reference_no", "category")
+
+
+class PredictionIgnoreAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Predictions"
+    list_display = ("customer_id", "variant_id", "ignored_at", "ignored_by", "tenant", "tenant_name")
+    list_filter = ("tenant",)
+    search_fields = ("id",)
+
+
+class AccountingSettingsAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = (
+        "business_name", "currency", "report_engine", "book_start_date",
+        "updated_at", "tenant", "tenant_name",
+    )
+    list_display_links = ("business_name",)
+    list_filter = ("report_engine", "tenant")
+
+
+class AccountAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = (
+        "code", "name", "account_type", "normal_balance", "is_group", "is_system",
+        "is_active", "tenant", "tenant_name",
+    )
+    list_display_links = ("code",)
+    list_filter = ("account_type", "normal_balance", "is_group", "is_system", "is_active", "tenant")
+    search_fields = ("code", "name")
+
+
+class JournalEntryAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = (
+        "entry_no", "entry_date", "voucher_type", "status", "source_type", "reference",
+        "posted_at", "tenant", "tenant_name",
+    )
+    list_display_links = ("entry_no",)
+    list_filter = ("status", "voucher_type", "source_type", "tenant")
+    search_fields = ("entry_no", "reference", "narration")
+
+
+class JournalLineAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = (
+        "journal_entry_id", "line_no", "account_id", "debit", "credit",
+        "party_type", "party_id", "tenant", "tenant_name",
+    )
+    list_filter = ("party_type", "tenant")
+    search_fields = ("description",)
+
+
+class FiscalYearAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("name", "start_date", "end_date", "is_closed", "closed_at", "tenant", "tenant_name")
+    list_display_links = ("name",)
+    list_filter = ("is_closed", "tenant")
+
+
+class AccountingPeriodAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("name", "start_date", "end_date", "is_closed", "closed_at", "tenant", "tenant_name")
+    list_display_links = ("name",)
+    list_filter = ("is_closed", "tenant")
+
+
+class PostingRuleAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("name", "event_type", "priority", "is_active", "tenant", "tenant_name")
+    list_display_links = ("name",)
+    list_filter = ("event_type", "is_active", "tenant")
+    search_fields = ("name", "event_type")
+
+
+class PostingRuleLineAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("posting_rule_id", "line_no", "side", "account_id", "amount_basis", "tenant", "tenant_name")
+    list_filter = ("side", "amount_basis", "tenant")
+
+
+class AccountingAuditLogAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("created_at", "entity_type", "entity_id", "action", "actor_id", "tenant", "tenant_name")
+    list_filter = ("entity_type", "action", "tenant")
+    search_fields = ("entity_type", "action", "reason")
+
+
+class BankAccountAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("name", "bank_name", "account_number", "currency", "gl_account_id", "is_active", "tenant", "tenant_name")
+    list_display_links = ("name",)
+    list_filter = ("is_active", "currency", "tenant")
+    search_fields = ("name", "bank_name", "account_number")
+
+
+class BankStatementLineAdmin(TenantScopedAdminMixin, SqlAlchemyModelAdmin):
+    menu_section = "Accounting"
+    list_display = ("statement_date", "bank_account_id", "amount", "status", "reference", "matched_entry_id", "tenant", "tenant_name")
+    list_filter = ("status", "tenant")
+    search_fields = ("description", "reference")
+
+
 _ADMIN_CLASSES = (
     (TenantAdmin, Tenant),
     (UserAdmin, User),
@@ -737,6 +861,7 @@ _ADMIN_CLASSES = (
     (OrderItemAdmin, OrderItem),
     (DeliveryAdmin, Delivery),
     (DeliveryLocationAdmin, DeliveryLocation),
+    (DocumentAdmin, Document),
     (LedgerEntryAdmin, LedgerEntry),
     (LedgerAllocationAdmin, LedgerAllocation),
     (OrderInvoiceAdmin, OrderInvoice),
@@ -744,6 +869,7 @@ _ADMIN_CLASSES = (
     (NotificationAdmin, Notification),
     (PushSubscriptionAdmin, PushSubscription),
     (InventoryMovementAdmin, InventoryMovement),
+    (PredictionIgnoreAdmin, PredictionIgnore),
     (RouteAdmin, Route),
     (RouteCityAdmin, RouteCity),
     (RouteAgentAdmin, RouteAgent),
@@ -756,6 +882,17 @@ _ADMIN_CLASSES = (
     (SupplierBillLineAdmin, SupplierBillLine),
     (SupplierPaymentAdmin, SupplierPayment),
     (SupplierPaymentAllocationAdmin, SupplierPaymentAllocation),
+    (AccountingSettingsAdmin, AccountingSettings),
+    (AccountAdmin, Account),
+    (JournalEntryAdmin, JournalEntry),
+    (JournalLineAdmin, JournalLine),
+    (FiscalYearAdmin, FiscalYear),
+    (AccountingPeriodAdmin, AccountingPeriod),
+    (PostingRuleAdmin, PostingRule),
+    (PostingRuleLineAdmin, PostingRuleLine),
+    (AccountingAuditLogAdmin, AccountingAuditLog),
+    (BankAccountAdmin, BankAccount),
+    (BankStatementLineAdmin, BankStatementLine),
 )
 
 
