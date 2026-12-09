@@ -89,6 +89,11 @@ class PredictionProductRead(BaseModel):
     confidence: str
     recommendation: str
 
+class PredictionIgnoreInput(BaseModel):
+    customer_id: UUID
+    product_id: UUID
+    variant_id: UUID | None = None
+
 
 class CustomerPredictionRead(BaseModel):
     customer_id: UUID

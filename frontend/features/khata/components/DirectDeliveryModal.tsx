@@ -98,19 +98,22 @@ export default function DirectDeliveryModal({
   const [error, setError] = useState<string | null>(null);
 
   const variantOptions = useMemo(() => {
-    const options: { value: string; label: string; data: Variant; product_id: string }[] = [];
+    const options: { value: string; label: string; data: Variant; product_id: string; stock: number }[] = [];
     for (const product of productsQuery.data ?? []) {
       for (const variant of product.variants) {
         options.push({
           value: variant.id,
-          label: `${product.name} — ${variant.name}`,
+          label: `${product.name} — ${variant.name} (${variant.stock_quantity ?? 0} in stock)`,
           data: variant,
           product_id: product.id,
+          stock: variant.stock_quantity ?? 0,
         });
       }
     }
     return options;
   }, [productsQuery.data]);
+
+  const availableFor = (variantId: string) => variantOptions.find((o) => o.value === variantId)?.stock ?? 0;
 
   const customerPrices = customerPricesQuery.data;
 
@@ -174,6 +177,17 @@ export default function DirectDeliveryModal({
     if (validLines.length === 0) {
       setError('Add at least one product with a quantity.');
       return;
+    }
+    for (const line of validLines) {
+      const available = availableFor(line.variant_id);
+      const qty = Number(line.quantity);
+      if (qty > available) {
+        const name = variantOptions.find((o) => o.value === line.variant_id)?.label ?? 'This item';
+        const message = `${name}: only ${available} available in stock.`;
+        setError(message);
+        notifications.show({ color: 'red', title: 'Insufficient stock', message });
+        return;
+      }
     }
     if (!deliveredDate) {
       setError('Choose the date the goods were delivered.');
@@ -283,7 +297,7 @@ export default function DirectDeliveryModal({
             <div>
               <Text size="sm" fw={600} className="text-zinc-700">Delivered items</Text>
               <Text size="xs" c="dimmed">
-                Customer-specific price is used when set, otherwise the default price. Current stock is not capped.
+                Customer-specific price is used when set, otherwise the default price. Stock is checked before recording.
               </Text>
             </div>
             <Button
@@ -327,12 +341,22 @@ export default function DirectDeliveryModal({
                     <Table.Td>
                       <NumberInput
                         size="xs"
-                        w={80}
+                        w={90}
                         min={0}
+                        max={line.variant_id ? Math.max(availableFor(line.variant_id), 0) : undefined}
                         allowDecimal={false}
                         value={line.quantity}
-                        onChange={(v) => updateLine(index, { quantity: Number(v) || 0 })}
+                        onChange={(v) => {
+                          const max = line.variant_id ? Math.max(availableFor(line.variant_id), 0) : Number(v) || 0;
+                          updateLine(index, { quantity: Math.min(Number(v) || 0, max) });
+                        }}
+                        error={line.variant_id && Number(line.quantity) > availableFor(line.variant_id) ? 'Low stock' : undefined}
                       />
+                      {line.variant_id && (
+                        <Text size="10px" c={availableFor(line.variant_id) === 0 ? 'red' : 'dimmed'} mt={2}>
+                          {availableFor(line.variant_id) === 0 ? 'Out of stock' : `${availableFor(line.variant_id)} available`}
+                        </Text>
+                      )}
                     </Table.Td>
                     <Table.Td ta="right">
                       <input

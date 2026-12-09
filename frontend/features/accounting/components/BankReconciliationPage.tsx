@@ -348,7 +348,7 @@ export default function BankReconciliationPage() {
         </SimpleGrid>
       )}
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} />
+      <ReportToolbar dates={dates} onDatesChange={setDates}  printTitle="Bank Reconciliation" />
 
       <DataTable
         columns={columns}

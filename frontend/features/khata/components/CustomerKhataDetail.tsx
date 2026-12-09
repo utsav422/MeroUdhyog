@@ -14,6 +14,7 @@ import {
   FilePdf,
   HandCoins,
   ArrowsOut,
+  Printer,
   Truck,
   XCircle,
 } from '@phosphor-icons/react';
@@ -32,6 +33,14 @@ import type { DateRangeValue, Filters } from '@/components/shared';
 import { EMPTY_DATE_RANGE, dateRangeToApi } from '@/components/shared';
 import { useSession } from '@/lib/providers';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+
+function toIsoDate(d: Date | null | undefined) {
+  if (!d) return undefined;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 import { PAYMENT_METHODS, paymentMethodLabel } from '../constants';
 import {
   downloadReceiptPdf,
@@ -44,6 +53,7 @@ import RecordPaymentModal from './RecordPaymentModal';
 import DirectDeliveryModal from './DirectDeliveryModal';
 import LedgerTable from './LedgerTable';
 import PdfPreviewModal from './PdfPreviewModal';
+import PrintLetterhead from './PrintLetterhead';
 
 function methodIcon(method: string) {
   const icons: Record<string, ReactNode> = {
@@ -112,6 +122,17 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
     ledgerSort: 'desc',
   });
   const fullLedgerQuery = useCustomerFullLedger(ledgerExpanded ? customerId : null);
+  const [printLedger, setPrintLedger] = useState(false);
+  const printLedgerQuery = useCustomerKhata(customerId, {
+    dateFrom: toIsoDate(ledgerDate.from),
+    dateTo: toIsoDate(ledgerDate.to),
+    entryType: ledgerType ?? undefined,
+    method: ledgerMethod ?? undefined,
+    search: ledgerSearch || undefined,
+    ledgerLimit: 10000,
+    ledgerOffset: 0,
+    ledgerSort: 'asc',
+  }, printLedger);
   const voidPayment = useVoidPayment();
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [directDeliveryOpen, setDirectDeliveryOpen] = useState(false);
@@ -129,7 +150,23 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
   if (detailQuery.isError && !detail) return <ErrorState retry={() => detailQuery.refetch()} />;
   if (!detail) return null;
 
-  const outstanding = Number(detail.outstanding);
+  const ledgerFiltersActive =
+    !!ledgerSearch || !!ledgerType || !!ledgerMethod || ledgerDate.mode !== 'all';
+  const filteredBilled = Number(detail.ledger_total_debit ?? detail.total_billed);
+  const filteredPaid = Number(detail.ledger_total_credit ?? detail.total_paid);
+  const filteredOutstanding =
+    detail.ledger_closing_side === 'cr'
+      ? -Number(detail.ledger_closing_balance ?? 0)
+      : Number(detail.ledger_closing_balance ?? 0);
+  const outstanding = ledgerFiltersActive ? filteredOutstanding : Number(detail.outstanding);
+  const totalBilled = ledgerFiltersActive ? filteredBilled : Number(detail.total_billed);
+  const totalPaid = ledgerFiltersActive ? filteredPaid : Number(detail.total_paid);
+  const lastDeliveryDisplay = ledgerFiltersActive
+    ? (() => {
+        const lastInv = [...detail.ledger].reverse().find((r) => r.entry_type === 'invoice');
+        return lastInv?.date ?? null;
+      })()
+    : detail.last_delivered_at;
   const isOwner = session?.role === 'owner';
   const visiblePayments = detail.payments.filter((p) =>
     !paymentStatusFilter ||
@@ -198,22 +235,35 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard label="Total billed" value={formatMoney(detail.total_billed)} hint={`${detail.orders.length} orders`} />
-        <SummaryCard label="Total paid" value={formatMoney(detail.total_paid)} />
+        <SummaryCard
+          label="Total billed"
+          value={formatMoney(totalBilled)}
+          hint={ledgerFiltersActive ? 'For filtered ledger' : `${detail.orders.length} orders`}
+        />
+        <SummaryCard
+          label="Total paid"
+          value={formatMoney(totalPaid)}
+          hint={ledgerFiltersActive ? 'For filtered ledger' : undefined}
+        />
         <SummaryCard
           label="Last delivery"
-          value={detail.last_delivered_at ? formatDate(detail.last_delivered_at) : '—'}
-          hint={detail.last_delivered_at ? formatDateTime(detail.last_delivered_at) : 'No delivered orders yet'}
+          value={lastDeliveryDisplay ? formatDate(lastDeliveryDisplay) : '—'}
+          hint={lastDeliveryDisplay ? formatDateTime(lastDeliveryDisplay) : 'No delivered orders yet'}
         />
         {outstanding < 0 ? (
           <SummaryCard
             label="Customer credit"
             value={formatMoney(Math.abs(outstanding))}
-            hint="Paid ahead of their orders"
+            hint={ledgerFiltersActive ? 'Closing balance (filtered)' : 'Paid ahead of their orders'}
             tone="success"
           />
         ) : (
-          <SummaryCard label="Outstanding" value={formatMoney(outstanding)} tone={outstanding === 0 ? 'success' : 'danger'} />
+          <SummaryCard
+            label="Outstanding"
+            value={formatMoney(outstanding)}
+            hint={ledgerFiltersActive ? 'Closing balance (filtered)' : undefined}
+            tone={outstanding === 0 ? 'success' : 'danger'}
+          />
         )}
       </div>
 
@@ -623,6 +673,67 @@ export default function CustomerKhataDetail({ customerId }: { customerId: string
         subtitle={receiptPreview ? 'Printable receipt' : undefined}
         fallbackName={`receipt-${receiptPreview?.paymentId.slice(0, 8) ?? 'preview'}.pdf`}
       />
+
+      <Modal opened={printLedger} onClose={() => setPrintLedger(false)} title="Print Ledger" size="xl">
+        <div className="space-y-3">
+          <div className="no-print flex justify-end">
+            <Button leftSection={<Printer size={14} />} disabled={!printLedgerQuery.data} onClick={() => {
+              const el = document.getElementById('khata-ledger-print');
+              if (!el) return;
+              const w = window.open('', '_blank', 'width=1000,height=800');
+              if (!w) return;
+              const styles = `body{font-family:Inter,ui-sans-serif,system-ui,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:6px 4px;border-bottom:1px solid #e5e7eb;text-align:left}th.r,td.r{text-align:right}.grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin:12px 0;font-size:13px}.summary{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;font-size:13px;border-top:1px solid #ddd;padding-top:10px}.head{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #ddd;padding-bottom:10px;margin-bottom:10px}.brand{display:flex;gap:12px;align-items:flex-start}.brand img{width:56px;height:56px;object-fit:contain}h1{margin:0;font-size:20px}.muted{color:#555;font-size:12px}`;
+              w.document.write(`<!doctype html><html><head><title>Khata Ledger</title><style>${styles}</style></head><body>${el.innerHTML}</body></html>`);
+              w.document.close(); w.focus(); setTimeout(() => { w.print(); w.close(); }, 400);
+            }}>Print</Button>
+          </div>
+          <div id="khata-ledger-print" className="rounded-xl border border-zinc-200 bg-white p-4 print:border-0 print:p-0">
+            <PrintLetterhead title={`Khata Ledger - ${detail.customer_name}`} subtitle={`Filters: ${ledgerSearch ? `search=${ledgerSearch}; ` : ''}${ledgerType ?? 'all types'}; ${ledgerMethod ?? 'all methods'}; ${toIsoDate(ledgerDate.from) ?? 'start'} to ${toIsoDate(ledgerDate.to) ?? 'today'}`} />
+            <div className="mb-3 grid gap-1 text-sm text-zinc-700 sm:grid-cols-2 print:grid-cols-2">
+              <div><b>Customer:</b> {detail.customer_name}</div>
+              <div><b>Phone:</b> {detail.phone || '—'}</div>
+              <div><b>Company:</b> {detail.company || '—'}</div>
+              <div><b>Address:</b> {detail.address || [detail.city].filter(Boolean).join(', ') || '—'}</div>
+              <div><b>Outstanding:</b> {formatMoney(detail.outstanding)}</div>
+              <div><b>Printed:</b> {new Date().toLocaleString()}</div>
+            </div>
+            {printLedgerQuery.isLoading || !printLedgerQuery.data ? (
+              <LoadingState label="Loading ledger…" />
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-zinc-200 text-zinc-500">
+                        <th className="py-2 pr-2">Date</th><th className="py-2 pr-2">Type</th><th className="py-2 pr-2">Ref</th><th className="py-2 pr-2">Details</th>
+                        <th className="py-2 pr-2 text-right">Debit</th><th className="py-2 pr-2 text-right">Credit</th><th className="py-2 text-right">Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {printLedgerQuery.data.ledger.map((row, i) => (
+                        <tr key={`${row.date}-${row.ref ?? i}-${i}`} className="border-b border-zinc-100">
+                          <td className="py-1.5 pr-2">{formatDate(row.date)}</td>
+                          <td className="py-1.5 pr-2 capitalize">{row.entry_type}</td>
+                          <td className="py-1.5 pr-2">{row.ref ?? '—'}</td>
+                          <td className="py-1.5 pr-2">{row.payer_bill_no || row.method || row.order_ref || '—'}</td>
+                          <td className="py-1.5 pr-2 text-right">{row.debit ? formatMoney(row.debit) : '—'}</td>
+                          <td className="py-1.5 pr-2 text-right">{row.credit ? formatMoney(row.credit) : '—'}</td>
+                          <td className="py-1.5 text-right">{formatMoney(row.balance)} {row.balance_side !== 'zero' ? row.balance_side.toUpperCase() : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-3 grid gap-1 border-t border-zinc-200 pt-3 text-sm sm:grid-cols-3">
+                  <div><b>Total Debit:</b> {formatMoney(printLedgerQuery.data.ledger_total_debit)}</div>
+                  <div><b>Total Credit:</b> {formatMoney(printLedgerQuery.data.ledger_total_credit)}</div>
+                  <div><b>Closing Balance:</b> {formatMoney(printLedgerQuery.data.ledger_closing_balance)} {printLedgerQuery.data.ledger_closing_side.toUpperCase()}</div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

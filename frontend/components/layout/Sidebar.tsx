@@ -160,6 +160,11 @@ const NAV_GROUPS: NavGroup[] = [
         icon: <MapTrifold size={18} weight="duotone" />,
       },
       {
+        href: '/documents',
+        label: 'Documents',
+        icon: <Files size={18} weight="duotone" />,
+      },
+      {
         href: '/settings/bill-format',
         label: 'Bill Format',
         icon: <Stamp size={18} weight="duotone" />,

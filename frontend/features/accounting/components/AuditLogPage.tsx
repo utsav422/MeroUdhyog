@@ -70,7 +70,7 @@ export default function AuditLogPage() {
         actions={<ClockCounterClockwise size={22} className="text-[var(--muted)]" />}
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates}>
+      <ReportToolbar dates={dates} onDatesChange={setDates} printTitle="Accounting Audit Trail">
         <Select
           size="sm"
           data={ACTIONS}

@@ -28,6 +28,7 @@ from app.modules.accounting.models import (
 from app.modules.customers.models import Customer
 from app.modules.orders.models import Order, OrderItem
 from app.modules.products.models import ProductVariant, VariantPrice
+from app.modules.suppliers.models import SupplierPayment
 from app.modules.transactions.models import Transaction
 
 
@@ -77,6 +78,78 @@ class AccountingRepository:
     def __init__(self, session: AsyncSession, tenant_id: uuid.UUID) -> None:
         self.session = session
         self.tenant_id = tenant_id
+        self._stale_order_linked_transaction_ids_cache: set[uuid.UUID] | None = None
+
+    async def _stale_order_linked_transaction_ids(self) -> set[uuid.UUID]:
+        if self._stale_order_linked_transaction_ids_cache is not None:
+            return self._stale_order_linked_transaction_ids_cache
+        rows = (
+            (
+                await self.session.execute(
+                    select(Transaction).where(
+                        Transaction.tenant_id == self.tenant_id,
+                        Transaction.is_active.is_(True),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        linked_order_ids: set[uuid.UUID] = set()
+        by_order: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for t in rows:
+            raw = (t.metadata_ or {}).get("order_id")
+            if not raw:
+                continue
+            try:
+                order_id = uuid.UUID(str(raw))
+            except (TypeError, ValueError):
+                continue
+            linked_order_ids.add(order_id)
+            by_order.setdefault(order_id, []).append(t.id)
+        if not linked_order_ids:
+            self._stale_order_linked_transaction_ids_cache = set()
+            return self._stale_order_linked_transaction_ids_cache
+        existing = {
+            row[0]
+            for row in (
+                await self.session.execute(
+                    select(Order.id)
+                    .execution_options(include_deleted=True)
+                    .where(Order.tenant_id == self.tenant_id, Order.id.in_(linked_order_ids))
+                )
+            ).all()
+        }
+        deleted = {
+            row[0]
+            for row in (
+                await self.session.execute(
+                    select(Order.id)
+                    .execution_options(include_deleted=True)
+                    .where(
+                        Order.tenant_id == self.tenant_id,
+                        Order.id.in_(linked_order_ids),
+                        Order.deleted_at.is_not(None),
+                    )
+                )
+            ).all()
+        }
+        stale: set[uuid.UUID] = set()
+        for order_id, tx_ids in by_order.items():
+            if order_id not in existing or order_id in deleted:
+                stale.update(tx_ids)
+        self._stale_order_linked_transaction_ids_cache = stale
+        return stale
+
+    def _exclude_stale_transaction_sources(self, conditions: list, stale_tx_ids: set[uuid.UUID]) -> None:
+        if stale_tx_ids:
+            conditions.append(
+                or_(
+                    JournalEntry.source_type != "transaction",
+                    JournalEntry.source_id.is_(None),
+                    JournalEntry.source_id.not_in(stale_tx_ids),
+                )
+            )
 
     # ---- settings ------------------------------------------------------------
 
@@ -107,7 +180,10 @@ class AccountingRepository:
         min_amount: Decimal | None = None,
         max_amount: Decimal | None = None,
     ) -> list[Transaction]:
-        conditions = [Transaction.tenant_id == self.tenant_id]
+        conditions = [
+            Transaction.tenant_id == self.tenant_id,
+            Transaction.is_active.is_(True),
+        ]
         if date_from is not None:
             conditions.append(Transaction.transaction_date >= _day_start(date_from))
         if date_to is not None:
@@ -131,13 +207,18 @@ class AccountingRepository:
             .scalars()
             .all()
         )
-        return list(rows)
+
+        stale = await self._stale_order_linked_transaction_ids()
+        if not stale:
+            return list(rows)
+        return [t for t in rows if t.id not in stale]
 
     async def earliest_transaction_date(self) -> date | None:
         value = (
             await self.session.execute(
                 select(func.min(Transaction.transaction_date)).where(
-                    Transaction.tenant_id == self.tenant_id
+                    Transaction.tenant_id == self.tenant_id,
+                    Transaction.is_active.is_(True),
                 )
             )
         ).scalar_one()
@@ -151,6 +232,7 @@ class AccountingRepository:
                     select(Transaction)
                     .where(
                         Transaction.tenant_id == self.tenant_id,
+                        Transaction.is_active.is_(True),
                         Transaction.transaction_date < _day_start(cutoff),
                     )
                     .order_by(Transaction.transaction_date)
@@ -159,7 +241,8 @@ class AccountingRepository:
             .scalars()
             .all()
         )
-        return list(rows)
+        stale = await self._stale_order_linked_transaction_ids()
+        return [t for t in rows if t.id not in stale] if stale else list(rows)
 
     # ---- receivables / inventory --------------------------------------------
 
@@ -171,14 +254,7 @@ class AccountingRepository:
         business, so the balance sheet reads it straight from the ledger rather
         than from order rows (which may lag the ledger).
         """
-        conditions = [Transaction.tenant_id == self.tenant_id]
-        if as_of is not None:
-            conditions.append(Transaction.transaction_date < datetime.combine(as_of, time.max))
-        rows = (
-            (await self.session.execute(select(Transaction).where(and_(*conditions))))
-            .scalars()
-            .all()
-        )
+        rows = await self.transactions(date_to=as_of)
 
         receivables = Decimal("0.00")
         for t in rows:
@@ -190,16 +266,31 @@ class AccountingRepository:
         return receivables.quantize(Decimal("0.01"))
 
     async def purchases_total(self, as_of: date | None = None) -> Decimal:
-        conditions = [Transaction.tenant_id == self.tenant_id, Transaction.type == "purchase"]
-        if as_of is not None:
-            conditions.append(Transaction.transaction_date < datetime.combine(as_of, time.max))
-        rows = (
-            (await self.session.execute(select(Transaction).where(and_(*conditions))))
-            .scalars()
-            .all()
-        )
+        rows = await self.transactions(date_to=as_of, types=("purchase",))
         total = sum((_signed_amount(t.amount, t.reverses_id) for t in rows), Decimal("0.00"))
         return total.quantize(Decimal("0.01"))
+
+    async def supplier_payments_total(
+        self,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> Decimal:
+        conditions = [
+            SupplierPayment.tenant_id == self.tenant_id,
+            SupplierPayment.deleted_at.is_(None),
+            SupplierPayment.status == "active",
+        ]
+        if date_from is not None:
+            conditions.append(SupplierPayment.paid_at >= _day_start(date_from))
+        if date_to is not None:
+            conditions.append(SupplierPayment.paid_at < datetime.combine(date_to, time.max))
+        value = (
+            await self.session.execute(
+                select(func.coalesce(func.sum(SupplierPayment.amount), 0)).where(and_(*conditions))
+            )
+        ).scalar_one()
+        return Decimal(value or 0).quantize(Decimal("0.01"))
 
     async def inventory_value(self) -> Decimal:
         """Stock on hand valued at latest cost price per variant."""
@@ -316,7 +407,10 @@ class AccountingRepository:
     async def cash_balance(self, as_of: date | None = None) -> Decimal:
         """Cash = receipts − expenses − purchases. Sales are on credit until
         collected, so they never add cash directly."""
-        conditions = [Transaction.tenant_id == self.tenant_id]
+        conditions = [
+            Transaction.tenant_id == self.tenant_id,
+            Transaction.is_active.is_(True),
+        ]
         if as_of is not None:
             conditions.append(Transaction.transaction_date < datetime.combine(as_of, time.max))
         rows = (
@@ -324,9 +418,11 @@ class AccountingRepository:
             .scalars()
             .all()
         )
-
+        stale = await self._stale_order_linked_transaction_ids()
         cash = Decimal("0.00")
         for t in rows:
+            if t.id in stale:
+                continue
             amount = _signed_amount(t.amount, t.reverses_id)
             if t.type == "receipt":
                 cash += amount
@@ -394,6 +490,8 @@ class AccountingRepository:
             conditions.append(JournalEntry.entry_date >= date_from)
         if date_to is not None:
             conditions.append(JournalEntry.entry_date <= date_to)
+        stale_tx_ids = await self._stale_order_linked_transaction_ids()
+        self._exclude_stale_transaction_sources(conditions, stale_tx_ids)
         rows = await self.session.execute(
             select(JournalEntry)
             .options(selectinload(JournalEntry.lines))
@@ -434,6 +532,8 @@ class AccountingRepository:
             conditions.append(JournalEntry.entry_date <= date_to)
         if exclude_source_types:
             conditions.append(JournalEntry.source_type.not_in(exclude_source_types))
+        stale_tx_ids = await self._stale_order_linked_transaction_ids()
+        self._exclude_stale_transaction_sources(conditions, stale_tx_ids)
         rows = await self.session.execute(
             select(
                 Account.code,
@@ -511,6 +611,7 @@ class AccountingRepository:
         date_to: date | None = None,
         exclude_voucher_types: list[str] | None = None,
         exclude_cogs_source_types: list[str] | None = None,
+        exclude_source_types: list[str] | None = None,
     ) -> list[AccountMovement]:
         conditions = [
             JournalEntry.tenant_id == self.tenant_id,
@@ -522,6 +623,10 @@ class AccountingRepository:
             conditions.append(JournalEntry.entry_date <= date_to)
         if exclude_voucher_types:
             conditions.append(JournalEntry.voucher_type.notin_(exclude_voucher_types))
+        if exclude_source_types:
+            conditions.append(
+                or_(JournalEntry.source_type.is_(None), JournalEntry.source_type.notin_(exclude_source_types))
+            )
         if exclude_cogs_source_types:
             conditions.append(
                 or_(
@@ -530,6 +635,8 @@ class AccountingRepository:
                     JournalEntry.source_type.notin_(exclude_cogs_source_types),
                 )
             )
+        stale_tx_ids = await self._stale_order_linked_transaction_ids()
+        self._exclude_stale_transaction_sources(conditions, stale_tx_ids)
         rows = await self.session.execute(
             select(
                 Account.id,
@@ -594,6 +701,8 @@ class AccountingRepository:
         ]
         if date_to is not None:
             conditions.append(JournalEntry.entry_date <= date_to)
+        stale_tx_ids = await self._stale_order_linked_transaction_ids()
+        self._exclude_stale_transaction_sources(conditions, stale_tx_ids)
         debit, credit = (
             await self.session.execute(
                 select(
@@ -635,6 +744,8 @@ class AccountingRepository:
             conditions.append(JournalLine.party_id == party_id)
         if party_id_is_null:
             conditions.append(JournalLine.party_id.is_(None))
+        stale_tx_ids = await self._stale_order_linked_transaction_ids()
+        self._exclude_stale_transaction_sources(conditions, stale_tx_ids)
 
         rows = await self.session.execute(
             select(JournalLine, JournalEntry, Account)
@@ -707,6 +818,15 @@ class AccountingRepository:
             )
             statement = statement.where(JournalEntry.id.in_(entry_ids))
 
+        stale_tx_ids = await self._stale_order_linked_transaction_ids()
+        if stale_tx_ids:
+            statement = statement.where(
+                or_(
+                    JournalEntry.source_type != "transaction",
+                    JournalEntry.source_id.is_(None),
+                    JournalEntry.source_id.not_in(stale_tx_ids),
+                )
+            )
         statement = statement.order_by(JournalEntry.entry_date, JournalEntry.entry_no)
         if limit is not None:
             statement = statement.limit(limit).offset(offset)

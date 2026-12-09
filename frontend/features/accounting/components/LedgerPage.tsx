@@ -111,7 +111,7 @@ export default function LedgerPage() {
         subtitle="Every posting to a single account, with a running balance."
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} onExport={data ? handleExport : undefined}>
+      <ReportToolbar dates={dates} onDatesChange={setDates} onExport={data ? handleExport : undefined} printTitle="Account Ledger">
         <Select
           size="sm"
           searchable

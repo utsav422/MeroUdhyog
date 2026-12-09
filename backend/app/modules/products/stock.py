@@ -66,10 +66,12 @@ async def apply_stock_changes(
             raise ConflictError(
                 f"Variant {change.variant_id} is not available for ordering"
             )
-        if change.delta < 0 and -change.delta > variant.stock_quantity:
+        new_qty = (variant.stock_quantity or 0) + change.delta
+        if new_qty < 0:
+            available = max(variant.stock_quantity or 0, 0)
             raise ConflictError(
                 f"Insufficient stock for {change.variant_name or 'this product'}: "
-                f"only {variant.stock_quantity} available, {-change.delta} requested"
+                f"only {available} available, {-change.delta} requested"
             )
 
     movements: list[InventoryMovement] = []

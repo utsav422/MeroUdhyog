@@ -26,7 +26,12 @@ import {
 } from '@/components/shared';
 import type { Column } from '@/components/shared';
 import { formatDate } from '@/lib/format';
-import { useCustomerPrediction, useMarkContacted } from '@/features/predictions/api';
+import {
+  useCustomerPrediction,
+  useIgnorePrediction,
+  useMarkContacted,
+} from '@/features/predictions/api';
+import { notifications } from '@mantine/notifications';
 import type { CustomerPrediction, PredictionProduct } from '@/features/predictions/api';
 import { STATUS_COLORS, STATUS_LABELS } from '@/features/predictions/constants';
 import AddOrdersModal from '@/features/predictions/components/AddOrdersModal';
@@ -82,10 +87,14 @@ function ProductTable({
   customer,
   highlightId,
   onAddHistory,
+  onIgnore,
+  ignoring,
 }: {
   customer: CustomerPrediction;
   highlightId: string | null;
   onAddHistory: (product: PredictionProduct) => void;
+  onIgnore: (product: PredictionProduct) => void;
+  ignoring?: boolean;
 }) {
   const columns: Column<CustomerPrediction['products'][number]>[] = [
     {
@@ -183,6 +192,11 @@ function ProductTable({
           icon: <Plus size={16} />,
           onClick: onAddHistory,
         },
+        {
+          label: ignoring ? 'Ignoring…' : 'Ignore product',
+          icon: <X size={16} />,
+          onClick: onIgnore,
+        },
       ]}
     />
   );
@@ -192,6 +206,7 @@ export default function CustomerPredictionDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const markContacted = useMarkContacted();
+  const ignoreMutation = useIgnorePrediction();
   const [contactedAt, setContactedAt] = useState<string | null>(null);
   const [tab, setTab] = useState<'summary' | 'products' | 'trends'>('summary');
   const [addOpened, { open: openAddModal, close: closeAdd }] = useDisclosure(false);
@@ -414,6 +429,28 @@ export default function CustomerPredictionDetailPage() {
             <ProductTable
               customer={customer}
               highlightId={highlightProduct}
+              ignoring={ignoreMutation.isPending}
+              onIgnore={(p) =>
+                ignoreMutation.mutate(
+                  {
+                    customer_id: customer.customer_id,
+                    product_id: p.product_id,
+                    variant_id: p.variant_id,
+                  },
+                  {
+                    onSuccess: () =>
+                      notifications.show({
+                        message: `${p.product_name} hidden. It will reappear if a new order is added.`,
+                        color: 'green',
+                      }),
+                    onError: (e) =>
+                      notifications.show({
+                        message: e instanceof Error ? e.message : 'Failed to ignore product',
+                        color: 'red',
+                      }),
+                  },
+                )
+              }
               onAddHistory={(p) =>
                 openAdd({
                   customer: {

@@ -94,6 +94,8 @@ async def list_notifications(
     user_id=Depends(get_current_user_id),
 ):
     limit, offset = pagination
+    from app.modules.documents.service import DocumentService
+    await DocumentService(db, tenant_id, user_id).sync_due_reminders()
     service = await _service(db, tenant_id)
     return await service.list_for_user(user_id, limit, offset)
 
@@ -104,6 +106,8 @@ async def get_unread_count(
     tenant_id=Depends(get_current_tenant_id),
     user_id=Depends(get_current_user_id),
 ):
+    from app.modules.documents.service import DocumentService
+    await DocumentService(db, tenant_id, user_id).sync_due_reminders()
     service = await _service(db, tenant_id)
     return await service.unread_count(user_id)
 

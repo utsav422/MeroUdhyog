@@ -4,6 +4,7 @@ import { DatePickerInput } from '@mantine/dates';
 import { Button, Group } from '@mantine/core';
 import { CalendarBlank, DownloadSimple, Printer, X } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
+import PrintLetterhead from '@/features/khata/components/PrintLetterhead';
 
 export type DateFilters = { date_from: Date | null; date_to: Date | null };
 
@@ -102,8 +103,9 @@ export default function StatementShell({
         </Group>
       </Group>
 
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 print:border-0 print:p-0">
-        <div className="mb-5 border-b border-[var(--border)] pb-4">
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 print:border-0 print:p-0 print:shadow-none">
+        <PrintLetterhead title={title} subtitle={subtitle} />
+        <div className="mb-5 border-b border-[var(--border)] pb-4 print:hidden">
           <h2 className="text-lg font-bold tracking-tight text-[var(--foreground)]">{title}</h2>
           {subtitle && <p className="mt-0.5 text-sm text-[var(--muted)]">{subtitle}</p>}
         </div>

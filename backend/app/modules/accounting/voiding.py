@@ -112,8 +112,9 @@ async def void_linked_accounting(
     delivery_id: UUID | None = None,
     order_ref: str | None = None,
     void_payments: bool = False,
-) -> None:
+) -> list[UUID]:
     months: set[date] = set()
+    voided_ids: list[UUID] = []
     posting = PostingService(session, tenant_id, user_id)
     for transaction in await _linked_transactions(
         session, tenant_id, order_id, delivery_id
@@ -123,6 +124,7 @@ async def void_linked_accounting(
         months.add(month_of_dt(transaction.transaction_date))
         await posting.void_for_transaction(transaction.id)
         transaction.is_active = False
+        voided_ids.append(transaction.id)
 
     if void_payments and order_id is not None:
         months.update(
@@ -138,3 +140,4 @@ async def void_linked_accounting(
     if months:
         months.add(month_of_dt(datetime.now(UTC)))
         await FinanceService(session, tenant_id).recalculate(months)
+    return voided_ids

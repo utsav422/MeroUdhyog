@@ -232,15 +232,34 @@ class AccountingService:
         )
 
         revenue = ZERO
-        expenses = ZERO
         for t in rows:
             amount = _signed(t.amount, t.reverses_id)
             if t.type == "sale":
                 revenue += amount
-            elif t.type == "expense":
-                expenses += amount
 
-        cogs = ZERO
+        # COGS is supplier-paid amount only.
+        cogs = await self.repo.supplier_payments_total(date_from=date_from, date_to=date_to)
+
+        # Operating expenses come from expense entries (manual expense page / posted expense journals),
+        # excluding supplier-payment/bill source entries (supplier costs counted as COGS) and COGS account 5000 only.
+        expense_movements = await self.repo.gl_account_balances(
+            date_from=date_from,
+            date_to=date_to,
+            exclude_voucher_types=["closing"],
+            exclude_source_types=[
+                "supplier_payment",
+                "supplier_payment_reversal",
+                "supplier_bill",
+                "supplier_bill_reversal",
+            ],
+        )
+        expenses = ZERO
+        for movement in expense_movements:
+            if movement.is_group or movement.account_type != "expense":
+                continue
+            if movement.code == "5000":
+                continue
+            expenses += _q(movement.debit - movement.credit)
 
         revenue = _q(revenue)
         cogs = _q(cogs)

@@ -8,7 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.predictions.models import OrderHistory
+from sqlalchemy.dialects.postgresql import insert
+
+from app.modules.predictions.models import OrderHistory, PredictionIgnore
 
 
 class OrderHistoryRepository:
@@ -84,3 +86,59 @@ class OrderHistoryRepository:
     async def delete(self, row: OrderHistory) -> None:
         await self.session.delete(row)
         await self.session.flush()
+
+    async def list_ignores(self) -> list[PredictionIgnore]:
+        rows = (
+            (
+                await self.session.execute(
+                    select(PredictionIgnore).where(PredictionIgnore.tenant_id == self.tenant_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return list(rows)
+
+    async def upsert_ignore(
+        self,
+        *,
+        customer_id: UUID,
+        product_id: UUID,
+        variant_id: UUID | None,
+    ) -> PredictionIgnore:
+        stmt = insert(PredictionIgnore).values(
+            tenant_id=self.tenant_id,
+            customer_id=customer_id,
+            product_id=product_id,
+            variant_id=variant_id,
+            ignored_at=datetime.now(UTC),
+        )
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_prediction_ignores_scope",
+            set_={"ignored_at": datetime.now(UTC), "updated_at": datetime.now(UTC)},
+        ).returning(PredictionIgnore)
+        row = (await self.session.execute(stmt)).scalar_one()
+        await self.session.flush()
+        return row
+
+    async def delete_ignore(
+        self,
+        *,
+        customer_id: UUID,
+        product_id: UUID,
+        variant_id: UUID | None,
+    ) -> int:
+        from sqlalchemy import delete
+
+        conditions = [
+            PredictionIgnore.tenant_id == self.tenant_id,
+            PredictionIgnore.customer_id == customer_id,
+            PredictionIgnore.product_id == product_id,
+        ]
+        if variant_id is None:
+            conditions.append(PredictionIgnore.variant_id.is_(None))
+        else:
+            conditions.append(PredictionIgnore.variant_id == variant_id)
+        result = await self.session.execute(delete(PredictionIgnore).where(*conditions))
+        await self.session.flush()
+        return result.rowcount or 0

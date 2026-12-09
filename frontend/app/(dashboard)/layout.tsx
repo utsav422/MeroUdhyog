@@ -71,26 +71,32 @@ export default function DashboardLayout({
     <SessionProvider value={session}>
       <NotificationUIProvider>
         <div className="flex h-dvh overflow-hidden bg-[var(--background)]">
+          <div className="no-print">
           <Sidebar
             tenantName={tenant.data?.name ?? 'Workspace'}
             mobileOpen={sidebarOpen}
             onClose={() => setSidebarOpen(false)}
           />
+        </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <Topbar
-              fullName={session?.full_name ?? ''}
-              email={session?.email ?? ''}
-              onOpenSidebar={() => setSidebarOpen(true)}
-            />
+            <div className="no-print">
+              <Topbar
+                fullName={session?.full_name ?? ''}
+                email={session?.email ?? ''}
+                onOpenSidebar={() => setSidebarOpen(true)}
+              />
+            </div>
             <main
               ref={mainRef}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-28 pt-6 lg:px-8 lg:pb-6"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-28 pt-6 lg:px-8 lg:pb-6 print:overflow-visible print:p-0 print:pb-0"
             >
               {children}
             </main>
           </div>
         </div>
-        <MobileBottomNav onOpenSidebar={() => setSidebarOpen(true)} />
+        <div className="no-print">
+          <MobileBottomNav onOpenSidebar={() => setSidebarOpen(true)} />
+        </div>
         <PushNotificationsProvider enabled={!!session} />
         <RealtimeNotificationsProvider />
       </NotificationUIProvider>

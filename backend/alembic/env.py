@@ -12,6 +12,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_settings
 from app.core.database import Base
+import app.modules.documents.models  # noqa: F401
 
 config = context.config
 

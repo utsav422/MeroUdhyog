@@ -78,6 +78,7 @@ def _register_routers(application: FastAPI) -> None:
     from app.modules.customer_prices.router import router as customer_prices_router
     from app.modules.customers.router import router as customers_router
     from app.modules.deliveries.router import router as deliveries_router
+    from app.modules.documents.router import router as documents_router
     from app.modules.finance.router import router as finance_router
     from app.modules.imports.router import router as imports_router
     from app.modules.khata.router import router as khata_router
@@ -117,6 +118,7 @@ def _register_routers(application: FastAPI) -> None:
     application.include_router(predictions_router, prefix=settings.API_V1_PREFIX)
     application.include_router(recovery_router, prefix=settings.API_V1_PREFIX)
     application.include_router(deliveries_router, prefix=settings.API_V1_PREFIX)
+    application.include_router(documents_router, prefix=settings.API_V1_PREFIX)
     application.include_router(search_router, prefix=settings.API_V1_PREFIX)
     application.include_router(notifications_router, prefix=settings.API_V1_PREFIX)
 

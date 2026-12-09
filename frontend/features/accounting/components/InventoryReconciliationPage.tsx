@@ -54,7 +54,7 @@ export default function InventoryReconciliationPage() {
         subtitle={`Compare stock value at weighted-average cost with the inventory control accounts. ${periodLabel(dates, true)}`}
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} asOf onExport={data ? handleExport : undefined} />
+      <ReportToolbar dates={dates} onDatesChange={setDates} asOf onExport={data ? handleExport : undefined}  printTitle="Inventory Reconciliation" />
 
       {data && (
         <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" className="mb-4">

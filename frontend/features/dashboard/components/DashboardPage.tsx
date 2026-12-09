@@ -340,8 +340,8 @@ export default function DashboardPage() {
   const lowStockQuery = useLowStock(MAX_FETCH);
   const stockMovementsQuery = useStockMovements(MAX_FETCH);
   const reorder = useReorder();
-  const [period, setPeriod] = useState<PeriodValue>('1m');
-  const [customRange, setCustomRange] = useState<DashboardDateRange>(() => presetDateRange('1m'));
+  const [period, setPeriod] = useState<PeriodValue>('custom');
+  const [customRange, setCustomRange] = useState<DashboardDateRange>([null, null]);
   const [productId, setProductId] = useState<string | null>(null);
   const [variantId, setVariantId] = useState<string | null>(null);
 
@@ -450,12 +450,8 @@ export default function DashboardPage() {
     [stockMovementsQuery.data, inPeriod, productId, variantId],
   );
 
-  // Failed/cancelled orders are locked out of every revenue calculation —
-  // they only ever appear as counts, never as money.
-  const moneyOrders = useMemo(
-    () => orders.filter((o) => !['failed', 'cancelled'].includes(o.status)),
-    [orders],
-  );
+  // Revenue = total order amount in selected period (all orders, delivered or not, paid or not).
+  const moneyOrders = useMemo(() => orders, [orders]);
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -476,7 +472,7 @@ export default function DashboardPage() {
       const orderPaid = money(Number(o.amount_paid || 0));
       const paidRatio = orderTotal > 0 ? Math.min(1, Math.max(0, orderPaid / orderTotal)) : 0;
       revenueTotal += total;
-      revenuePaid += total * paidRatio;
+      revenuePaid += Math.min(total, total * paidRatio);
     }
     const revenuePending = Math.max(0, revenueTotal - revenuePaid);
     const activeDeliveries = deliveries.filter(
@@ -693,7 +689,7 @@ export default function DashboardPage() {
     push([]);
     push(['KPI', 'Value']);
     push(['Revenue (paid)', formatMoney(kpis.revenue)]);
-    push(['Revenue pending', formatMoney(kpis.revenuePending)]);
+    push(['Revenue unpaid', formatMoney(kpis.revenuePending)]);
     push(['Total orders', kpis.orders]);
     push(['Pending orders', kpis.pendingOrders]);
     push(['Completed orders', kpis.completedOrders]);
@@ -808,7 +804,7 @@ export default function DashboardPage() {
           clearable
           value={activeRange}
           onChange={(value) => {
-            const next = value ?? [null, null];
+            const next = (value ?? [null, null]) as [Date | string | null, Date | string | null];
             setCustomRange([toDate(next[0]), toDate(next[1])]);
             setPeriod('custom');
           }}
@@ -871,7 +867,7 @@ export default function DashboardPage() {
             {formatMoney(kpis.revenue)}
           </p>
           <p className="mt-1 text-xs font-medium text-[var(--muted)]">
-            {formatMoney(kpis.revenuePaid)} paid · {formatMoney(kpis.revenuePending)} pending
+            {formatMoney(kpis.revenuePaid)} paid · {formatMoney(kpis.revenuePending)} unpaid
           </p>
         </div>
         <div className="rounded-2xl bg-[var(--surface-1)] p-4">

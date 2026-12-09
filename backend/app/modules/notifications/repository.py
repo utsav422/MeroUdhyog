@@ -85,6 +85,17 @@ class NotificationRepository:
         )
         return result.rowcount or 0
 
+    async def get_by_dedupe(self, dedupe_key: str) -> Notification | None:
+        row = (
+            await self.session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == self.tenant_id,
+                    Notification.dedupe_key == dedupe_key,
+                )
+            )
+        ).scalar_one_or_none()
+        return row
+
     async def add_subscription(self, subscription: PushSubscription) -> PushSubscription:
         self.session.add(subscription)
         await self.session.flush()

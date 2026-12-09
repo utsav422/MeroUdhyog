@@ -47,7 +47,7 @@ class PushPublicKeyRead(BaseModel):
 
 # Categories used across the CRM; the frontend renders these as the
 # notification card header ("which part of the CRM this came from").
-NOTIFICATION_CATEGORIES = ("stock", "order", "delivery", "payment", "prediction", "system")
+NOTIFICATION_CATEGORIES = ("stock", "order", "delivery", "payment", "prediction", "document", "system")
 
 # Roles every "back-office" alert is broadcast to by default.
 BACKOFFICE_ROLES = ["owner", "admin", "manager"]

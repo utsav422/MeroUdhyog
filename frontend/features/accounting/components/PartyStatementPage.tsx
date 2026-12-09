@@ -115,7 +115,7 @@ export default function PartyStatementPage() {
         subtitle="Receivable activity for one customer, with opening and closing balances."
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} onExport={data ? handleExport : undefined}>
+      <ReportToolbar dates={dates} onDatesChange={setDates} onExport={data ? handleExport : undefined} printTitle="Party Statement">
         <Select
           size="sm"
           searchable

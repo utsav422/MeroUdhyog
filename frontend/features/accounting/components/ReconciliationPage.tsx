@@ -87,7 +87,7 @@ export default function ReconciliationPage() {
         subtitle={`Compare general-ledger balances with the transaction-derived statements. ${periodLabel(dates)}`}
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} />
+      <ReportToolbar dates={dates} onDatesChange={setDates}  printTitle="Ledger Reconciliation" />
 
       {data && (
         <>

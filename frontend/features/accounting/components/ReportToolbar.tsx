@@ -4,6 +4,7 @@ import { DatePickerInput } from '@mantine/dates';
 import { Button, Group } from '@mantine/core';
 import { CalendarBlank, DownloadSimple, Printer, X } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
+import PrintLetterhead from '@/features/khata/components/PrintLetterhead';
 import { type DateFilters, EMPTY_STATEMENT_DATES, toIsoDate } from './StatementShell';
 
 function toDate(value: Date | string | null): Date | null {
@@ -19,6 +20,8 @@ export default function ReportToolbar({
   onExport,
   exporting,
   children,
+  printTitle,
+  printSubtitle,
 }: {
   dates: DateFilters;
   onDatesChange: (next: DateFilters) => void;
@@ -26,15 +29,19 @@ export default function ReportToolbar({
   onExport?: () => void;
   exporting?: boolean;
   children?: ReactNode;
+  printTitle?: string;
+  printSubtitle?: string;
 }) {
   const hasDates = dates.date_from !== null || dates.date_to !== null;
 
   return (
+    <>
+    {printTitle ? <PrintLetterhead title={printTitle} subtitle={printSubtitle ?? periodLabel(dates, asOf)} /> : null}
     <Group
       gap="sm"
       align="center"
       wrap="wrap"
-      className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
+      className="no-print mb-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
     >
       {asOf ? (
         <DatePickerInput
@@ -105,6 +112,7 @@ export default function ReportToolbar({
         )}
       </Group>
     </Group>
+    </>
   );
 }
 

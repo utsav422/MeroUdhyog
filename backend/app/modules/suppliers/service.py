@@ -373,7 +373,8 @@ class SupplierService:
             tds = _q2((bill.tds_amount or ZERO) * ratio)
             # Keep allocated amount fully explained by adjusting subtotal for rounding.
             subtotal = _q2(amt - tax + tds)
-            debit_code = "5000" if bill.bill_type == "purchase" else "6190"
+            # Supplier payments are treated as cost of making goods (COGS).
+            debit_code = "5000"
             lines.append(
                 ManualPostingLine(
                     account_id=await self._account_id(debit_code),

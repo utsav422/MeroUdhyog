@@ -164,9 +164,15 @@ class GLReportService:
             date_to=date_to,
             exclude_voucher_types=["closing"],
             exclude_cogs_source_types=["transaction"],
+            exclude_source_types=[
+                "supplier_payment",
+                "supplier_payment_reversal",
+                "supplier_bill",
+                "supplier_bill_reversal",
+            ],
         )
         income: list[schemas.GLReportLine] = []
-        expenses: list[schemas.GLReportLine] = []
+        other_expenses: list[schemas.GLReportLine] = []
         for movement in movements:
             if movement.is_group:
                 continue
@@ -183,28 +189,30 @@ class GLReportService:
                     )
             elif movement.account_type == "expense":
                 amount = _q(movement.debit - movement.credit)
-                if amount:
-                    expenses.append(
-                        schemas.GLReportLine(
-                            account_id=movement.account_id,
-                            code=movement.code,
-                            name=movement.name,
-                            amount=amount,
-                        )
+                if not amount:
+                    continue
+                # Supplier-payment COGS is added from supplier_payments total; supplier_payment source entries are excluded.
+                # Sale-COGS transaction postings are excluded. Any remaining expense (including manual expense-page entries) is shown here.
+                other_expenses.append(
+                    schemas.GLReportLine(
+                        account_id=movement.account_id,
+                        code=movement.code,
+                        name=movement.name,
+                        amount=amount,
                     )
+                )
 
         income.sort(key=lambda line: line.code or "")
-        expenses.sort(key=lambda line: line.code or "")
+        other_expenses.sort(key=lambda line: line.code or "")
         total_income = _q(sum((line.amount for line in income), ZERO))
-        total_expenses = _q(sum((line.amount for line in expenses), ZERO))
-        cogs = _q(
-            sum(
-                (line.amount for line in expenses if line.code and line.code.startswith("50")),
-                ZERO,
-            )
-        )
+        operating_expenses = _q(sum((line.amount for line in other_expenses), ZERO))
+        cogs = _q(await self.repo.supplier_payments_total(date_from=date_from, date_to=date_to))
+        expenses = [
+            schemas.GLReportLine(account_id=None, code="5000", name="Cost of Goods Sold (Supplier payments)", amount=cogs),
+            *other_expenses,
+        ]
+        total_expenses = _q(cogs + operating_expenses)
         gross_profit = _q(total_income - cogs)
-        operating_expenses = _q(total_expenses - cogs)
         net_profit = _q(total_income - total_expenses)
 
         return schemas.GLProfitLossResponse(

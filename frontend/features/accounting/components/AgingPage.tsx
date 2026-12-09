@@ -84,7 +84,7 @@ export default function AgingPage() {
         subtitle={`Outstanding customer balances by age. ${periodLabel(dates, true)}`}
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} asOf onExport={handleExport} />
+      <ReportToolbar dates={dates} onDatesChange={setDates} asOf onExport={handleExport}  printTitle="Receivables Aging" />
 
       {data && (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md" className="mb-4">

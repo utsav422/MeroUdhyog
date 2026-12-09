@@ -31,7 +31,11 @@ export const EMPTY_PAYMENTS_FILTERS: PaymentsFilters = {
 };
 
 // Date kept in the user's own day, sent as a naive YYYY-MM-DD for the backend.
-export function toLocalYmd(date: Date): string {
+export function toLocalYmd(date: Date | string): string {
+  if (typeof date === 'string') {
+    // Mantine v9 DatePickerInput returns date strings (YYYY-MM-DD / ISO).
+    return date.slice(0, 10);
+  }
   const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return shifted.toISOString().slice(0, 10);
 }

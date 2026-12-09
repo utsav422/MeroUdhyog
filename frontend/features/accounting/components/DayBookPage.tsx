@@ -119,7 +119,7 @@ export default function DayBookPage() {
         dates={dates}
         onDatesChange={setDates}
         onExport={handleExport}
-      >
+       printTitle="Day Book">
         <Select
           size="sm"
           data={VOUCHER_TYPES}

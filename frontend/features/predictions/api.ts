@@ -245,6 +245,46 @@ export function useClearHistory() {
  *
  * and keep the analysis refetch so the next prediction cycle reflects it.
  */
+export type PredictionIgnoreInput = {
+  customer_id: string;
+  product_id: string;
+  variant_id?: string | null;
+};
+
+export function useIgnorePrediction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: PredictionIgnoreInput) =>
+      apiClient.post<void>('/predictions/ignore', payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: predictionsKeys.all });
+    },
+  });
+}
+
+export function useUnignorePrediction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: PredictionIgnoreInput) =>
+      apiClient.post<void>('/predictions/unignore', payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: predictionsKeys.all });
+    },
+  });
+}
+
+/**
+ * Optimistically flags a customer as "contacted" in the predictions dashboard.
+ *
+ * The backend endpoint POST /predictions/customers/{id}/contacted is NOT
+ * implemented yet — the mutation below only records the flag in the UI's local
+ * state (see PredictionsPage's `contacted` map). When the endpoint exists,
+ * replace the mutationFn with:
+ *
+ *   apiClient.post<void>(`/predictions/customers/${customerId}/contacted`)
+ *
+ * and keep the analysis refetch so the next prediction cycle reflects it.
+ */
 export function useMarkContacted() {
   return useMutation({
     mutationFn: (customerId: string) => {

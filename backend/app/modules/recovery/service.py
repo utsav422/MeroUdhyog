@@ -24,6 +24,7 @@ from app.modules.orders.models import Order
 from app.modules.products.models import Product, ProductVariant
 from app.modules.recovery.models import RecoveryItem
 from app.modules.recovery.schemas import RecoveryItemRead, RecoveryList
+from app.modules.transactions.models import Transaction
 from app.modules.users.models import User
 from app.shared.exceptions import ConflictError, NotFoundError, ValidationError
 
@@ -409,6 +410,53 @@ class RecoveryService:
         customer = await self._entity(Customer, customer_id)
         return customer.name if customer else None
 
+    async def _void_order_accounting(self, order: Order) -> list[UUID]:
+        from app.modules.accounting.voiding import void_linked_accounting
+
+        return await void_linked_accounting(
+            self.session,
+            self.tenant_id,
+            self.user_id,
+            order_id=order.id,
+            order_ref=order.order_ref,
+        )
+
+    async def _restore_order_accounting(self, item: RecoveryItem) -> None:
+        raw_ids = (item.detail or {}).get("voided_transaction_ids") or []
+        transaction_ids: list[UUID] = []
+        for raw_id in raw_ids:
+            try:
+                transaction_ids.append(UUID(str(raw_id)))
+            except (TypeError, ValueError):
+                continue
+        if not transaction_ids:
+            return
+
+        from app.modules.accounting.posting import PostingService
+        from app.modules.finance.service import FinanceService, month_of_dt
+
+        transactions = (
+            await self.session.execute(
+                select(Transaction).where(
+                    Transaction.tenant_id == self.tenant_id,
+                    Transaction.id.in_(transaction_ids),
+                    Transaction.is_active.is_(False),
+                )
+            )
+        ).scalars().all()
+        if not transactions:
+            return
+
+        posting = PostingService(self.session, self.tenant_id, self.user_id)
+        months = set()
+        for transaction in transactions:
+            transaction.is_active = True
+            await posting.post_transaction(transaction)
+            months.add(month_of_dt(transaction.transaction_date))
+        if months:
+            months.add(month_of_dt(datetime.now(UTC)))
+            await FinanceService(self.session, self.tenant_id).recalculate(months)
+
     async def _add_order_nodes(
         self,
         nodes: list[_Node],
@@ -443,6 +491,11 @@ class RecoveryService:
             if not matches:
                 raise ValidationError("Order recovery node is missing")
             order_index = matches[0]
+        voided_ids = await self._void_order_accounting(order)
+        if voided_ids:
+            nodes[order_index].detail["voided_transaction_ids"] = [
+                str(transaction_id) for transaction_id in voided_ids
+            ]
         nodes.append(
             _Node(
                 "khata",
@@ -636,7 +689,7 @@ class RecoveryService:
                 entity.deleted_at = None
                 entity.deleted_by = None
                 entity.delete_batch_id = None
-                await self._after_restore(entity)
+                await self._after_restore(entity, row)
             row.state = "restored"
             row.restored_at = now
         await self.session.flush()
@@ -661,7 +714,9 @@ class RecoveryService:
             row.purged_at = now
         await self.session.flush()
 
-    async def _after_restore(self, entity: Any) -> None:
+    async def _after_restore(self, entity: Any, item: RecoveryItem) -> None:
+        if isinstance(entity, Order):
+            await self._restore_order_accounting(item)
         if isinstance(entity, JournalEntry):
             from app.modules.accounting.audit import record
 

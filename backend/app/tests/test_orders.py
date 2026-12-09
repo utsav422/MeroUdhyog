@@ -408,6 +408,16 @@ async def test_deleting_delivered_order_moves_to_recovery_then_voids_accounting(
     r = await client.get(f"/api/v1/khata/orders/{order['id']}/invoice")
     assert r.status_code == 200, r.text
 
+    r = await client.put(
+        "/api/v1/accounting/settings", json={"report_engine": "legacy"}
+    )
+    assert r.status_code == 200, r.text
+    r = await client.get(
+        "/api/v1/accounting/profit-loss?date_from=2000-01-01&date_to=2099-12-31"
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["revenue"] == "20.00"
+
     async with get_session() as session:
         order_id = uuid.UUID(order["id"])
         delivery_id = uuid.UUID(delivery["id"])
@@ -457,11 +467,31 @@ async def test_deleting_delivered_order_moves_to_recovery_then_voids_accounting(
             or (t.metadata_ or {}).get("delivery_id") == str(delivery_id)
         ]
         assert linked
-        assert all(t.is_active for t in linked)
+        assert all(not t.is_active for t in linked)
 
         variant = await session.get(ProductVariant, uuid.UUID(product["variants"][0]["id"]))
         assert float(variant.stock_quantity) == 98
 
+    r = await client.get(
+        "/api/v1/accounting/profit-loss?date_from=2000-01-01&date_to=2099-12-31"
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["revenue"] == "0.00"
+
+    recovery = await client.get("/api/v1/recovery?entity_type=order")
+    assert recovery.status_code == 200, recovery.text
+    item = next(i for i in recovery.json()["items"] if i["entity_id"] == order["id"])
+    r = await client.post(f"/api/v1/recovery/{item['id']}/restore")
+    assert r.status_code == 200, r.text
+    assert (await client.get(f"/api/v1/orders/{order['id']}")).status_code == 200
+    r = await client.get(
+        "/api/v1/accounting/profit-loss?date_from=2000-01-01&date_to=2099-12-31"
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["revenue"] == "20.00"
+
+    r = await client.delete(f"/api/v1/orders/{order['id']}")
+    assert r.status_code == 204, r.text
     recovery = await client.get("/api/v1/recovery?entity_type=order")
     assert recovery.status_code == 200, recovery.text
     item = next(i for i in recovery.json()["items"] if i["entity_id"] == order["id"])

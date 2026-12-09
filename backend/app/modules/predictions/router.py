@@ -12,6 +12,7 @@ from app.modules.predictions.schemas import (
     HistoryCreate,
     ImportResult,
     OrderHistoryRead,
+    PredictionIgnoreInput,
     ProductDetailRead,
 )
 from app.modules.predictions.service import PredictionService
@@ -107,6 +108,27 @@ async def delete_history_row(
 ):
     service = await _service(db, tenant_id)
     await service.delete_history_row(row_id)
+
+@router.post("/ignore", status_code=status.HTTP_204_NO_CONTENT)
+async def ignore_prediction(
+    data: PredictionIgnoreInput,
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    _=Depends(require_permission(Permissions.IMPORT_DATA)),
+):
+    service = await _service(db, tenant_id)
+    await service.ignore_product(data)
+
+@router.post("/unignore", status_code=status.HTTP_204_NO_CONTENT)
+async def unignore_prediction(
+    data: PredictionIgnoreInput,
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    _=Depends(require_permission(Permissions.IMPORT_DATA)),
+):
+    service = await _service(db, tenant_id)
+    await service.unignore_product(data)
+
 
 
 @router.get("/import/sample")

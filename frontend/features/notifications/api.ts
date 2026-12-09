@@ -25,6 +25,7 @@ export const notificationCategoryLabels: Record<string, string> = {
   delivery: 'Deliveries',
   payment: 'Payments',
   prediction: 'Predictions',
+  document: 'Documents',
   system: 'System',
 };
 

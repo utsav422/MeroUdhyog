@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Badge, SimpleGrid } from '@mantine/core';
 import { Bank, Coins, TrendUp, Percent } from '@phosphor-icons/react';
 import { PageHeader, KPICard, ErrorState, LoadingState } from '@/components/shared';
 import { downloadCsv } from '@/lib/exportCsv';
-import { useAccountingSettings, useProfitLoss } from '../api';
+import { formatDate } from '@/lib/format';
+import { useAccountingSettings, useJournalEntries, useProfitLoss } from '../api';
 import StatementShell, { type DateFilters, EMPTY_STATEMENT_DATES, toIsoDate } from './StatementShell';
 import { AmountRow, StatementSection, useMoney } from './StatementRows';
 
@@ -15,13 +17,32 @@ export default function ProfitLossPage() {
   const settingsQuery = useAccountingSettings();
   const engine = settingsQuery.data?.report_engine ?? 'gl';
   const query = useProfitLoss(filters, engine);
+  const expensesQuery = useJournalEntries({
+    limit: 5,
+    voucher_type: 'expense',
+    status: 'posted',
+    date_from: filters.date_from,
+    date_to: filters.date_to,
+  });
   const money = useMoney('NPR');
   const data = query.data;
   const detailLines = (data?.lines ?? []).filter(
     (line) => /^\d{4}$/.test(line.key ?? '') && !line.key?.startsWith('4'),
   );
   const cogsLines = detailLines.filter((line) => line.key?.startsWith('50'));
-  const operatingExpenseLines = detailLines.filter((line) => !line.key?.startsWith('50'));
+  const recentExpenses = (expensesQuery.data ?? []).filter(
+    (e) =>
+      e.status !== 'void' &&
+      !['supplier_payment', 'supplier_payment_reversal', 'supplier_bill', 'supplier_bill_reversal'].includes(e.source_type ?? ''),
+  );
+  const expenseLabel = (entry: (typeof recentExpenses)[number]) => {
+    const narration = entry.narration?.trim();
+    if (narration) return narration;
+    const debit = entry.lines.find((l) => Number(l.debit) > 0);
+    return debit?.description?.trim() || entry.reference || entry.entry_no;
+  };
+  const expenseAmount = (entry: (typeof recentExpenses)[number]) =>
+    entry.lines.reduce((sum, l) => sum + Number(l.debit || 0), 0);
 
   const handleExport = () => {
     const rows = (data?.lines ?? []).map((l) => [l.label, l.amount]);
@@ -141,12 +162,12 @@ export default function ProfitLossPage() {
                 />
               }
             >
-              {operatingExpenseLines.length ? (
-                operatingExpenseLines.map((line) => (
+              {recentExpenses.length ? (
+                recentExpenses.map((entry) => (
                   <AmountRow
-                    key={`${line.key}-${line.label}`}
-                    label={line.label}
-                    amount={money(line.amount)}
+                    key={entry.id}
+                    label={`${expenseLabel(entry)} · ${formatDate(entry.entry_date)}`}
+                    amount={money(expenseAmount(entry))}
                     indent
                     muted
                   />
@@ -158,6 +179,11 @@ export default function ProfitLossPage() {
                   muted
                 />
               )}
+              <div className="px-3 py-2">
+                <Link href="/accounting/add-expense" className="text-sm font-medium text-brand-700 hover:underline">
+                  {recentExpenses.length ? 'View more expenses' : 'Add expense'}
+                </Link>
+              </div>
             </StatementSection>
 
             <div className="mt-2 flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3">

@@ -33,6 +33,7 @@ from app.modules.predictions.schemas import (
     ImportResult,
     ImportRowResult,
     OrderHistoryRead,
+    PredictionIgnoreInput,
     PredictionProductRead,
     ProductAggregateRead,
     ProductCustomerRead,
@@ -265,6 +266,50 @@ class PredictionService:
         await self.session.commit()
         return removed
 
+    async def ignore_product(self, data: PredictionIgnoreInput) -> None:
+        from app.shared.exceptions import NotFoundError
+
+        customer = (
+            await self.session.execute(
+                select(Customer).where(Customer.tenant_id == self.tenant_id, Customer.id == data.customer_id)
+            )
+        ).scalar_one_or_none()
+        if customer is None:
+            raise NotFoundError("Customer not found")
+        product = (
+            await self.session.execute(
+                select(Product).where(Product.tenant_id == self.tenant_id, Product.id == data.product_id)
+            )
+        ).scalar_one_or_none()
+        if product is None:
+            raise NotFoundError("Product not found")
+        if data.variant_id:
+            variant = (
+                await self.session.execute(
+                    select(ProductVariant).where(
+                        ProductVariant.tenant_id == self.tenant_id,
+                        ProductVariant.id == data.variant_id,
+                        ProductVariant.product_id == data.product_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if variant is None:
+                raise NotFoundError("Variant not found for the selected product")
+        await self.repo.upsert_ignore(
+            customer_id=data.customer_id,
+            product_id=data.product_id,
+            variant_id=data.variant_id,
+        )
+        await self.session.commit()
+
+    async def unignore_product(self, data: PredictionIgnoreInput) -> None:
+        await self.repo.delete_ignore(
+            customer_id=data.customer_id,
+            product_id=data.product_id,
+            variant_id=data.variant_id,
+        )
+        await self.session.commit()
+
     # ------------------------------------------------------------------
     # Prediction engine
     # ------------------------------------------------------------------
@@ -442,10 +487,24 @@ class PredictionService:
         self, events_by_pair: dict[tuple[str, str], list[OrderEvent]], today: date
     ) -> dict[tuple[str, str], ProductPrediction]:
         tenant_gap = tenant_average_gap(events_by_pair)
-        return {
-            pair: predict_product(events, today, tenant_gap)
-            for pair, events in events_by_pair.items()
+        ignores = await self.repo.list_ignores()
+        ignored = {
+            (str(i.customer_id), str(i.product_id), str(i.variant_id) if i.variant_id else None): i.ignored_at
+            for i in ignores
         }
+        result: dict[tuple[str, str], ProductPrediction] = {}
+        for pair, events in events_by_pair.items():
+            pred = predict_product(events, today, tenant_gap)
+            key = (pair[0], pair[1], pred.variant_id)
+            ignored_at = ignored.get(key)
+            # A new real order after ignore revives the product automatically.
+            if ignored_at is not None and pred.last_order_date is not None:
+                if pred.last_order_date > ignored_at.date():
+                    ignored_at = None
+            if ignored_at is not None:
+                continue
+            result[pair] = pred
+        return result
 
     def _aggregate_customer(
         self,

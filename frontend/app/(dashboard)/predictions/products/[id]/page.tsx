@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Alert, Button, Group, Stack, Tabs, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { ArrowLeft, ArrowSquareOut, Plus } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowSquareOut, Plus, X } from '@phosphor-icons/react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -26,7 +26,8 @@ import {
 } from '@/components/shared';
 import type { Column } from '@/components/shared';
 import { formatDate, formatMoney } from '@/lib/format';
-import { useProductPrediction } from '@/features/predictions/api';
+import { useProductPrediction, useIgnorePrediction } from '@/features/predictions/api';
+import { notifications } from '@mantine/notifications';
 import type { ProductCustomer, ProductDetail } from '@/features/predictions/api';
 import { STATUS_COLORS } from '@/features/predictions/constants';
 import AddOrdersModal from '@/features/predictions/components/AddOrdersModal';
@@ -56,11 +57,15 @@ function CustomerTable({
   highlightId,
   onViewCustomer,
   onAddHistory,
+  onIgnore,
+  ignoring,
 }: {
   detail: ProductDetail;
   highlightId: string | null;
   onViewCustomer: (customerId: string) => void;
   onAddHistory: (customer: ProductCustomer) => void;
+  onIgnore: (customer: ProductCustomer) => void;
+  ignoring?: boolean;
 }) {
   const columns: Column<ProductCustomer>[] = [
     {
@@ -145,6 +150,11 @@ function CustomerTable({
           onClick: onAddHistory,
         },
         {
+          label: ignoring ? 'Ignoring…' : 'Ignore for customer',
+          icon: <X size={16} />,
+          onClick: onIgnore,
+        },
+        {
           label: 'View customer',
           icon: <ArrowSquareOut size={16} />,
           onClick: (c) => onViewCustomer(c.customer_id),
@@ -159,6 +169,7 @@ export default function ProductPredictionDetailPage() {
   const router = useRouter();
 
   const detailQuery = useProductPrediction(params.id);
+  const ignoreMutation = useIgnorePrediction();
   const detail = detailQuery.data;
 
   const [tab, setTab] = useState<'summary' | 'customers' | 'trends'>('summary');
@@ -356,6 +367,21 @@ export default function ProductPredictionDetailPage() {
             <CustomerTable
               detail={detail}
               highlightId={highlightCustomer}
+              ignoring={ignoreMutation.isPending}
+              onIgnore={(c) =>
+                ignoreMutation.mutate(
+                  {
+                    customer_id: c.customer_id,
+                    product_id: detail.product_id,
+                    variant_id: c.variant_id,
+                  },
+                  {
+                    onSuccess: () =>
+                      notifications.show({ message: `${detail.product_name} hidden for ${c.customer_name}. It will reappear if a new order is added.`, color: 'green' }),
+                    onError: (e) => notifications.show({ message: e instanceof Error ? e.message : 'Failed to ignore product', color: 'red' }),
+                  },
+                )
+              }
               onViewCustomer={(customerId) =>
                 router.push(`/predictions/customers/${customerId}`)
               }

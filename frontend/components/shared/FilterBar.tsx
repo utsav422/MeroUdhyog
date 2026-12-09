@@ -213,6 +213,8 @@ export default function FilterBar({
           );
         }
         if (def.type === 'daterange') {
+          const raw = (filterValues?.[def.key] as [Date | string | null, Date | string | null] | undefined) ?? [null, null];
+          const value: [Date | null, Date | null] = [toDateValue(raw[0]), toDateValue(raw[1])];
           return (
             <DatePickerInput
               key={def.key}
@@ -220,10 +222,12 @@ export default function FilterBar({
               type="range"
               clearable
               placeholder={def.label}
-              value={(filterValues?.[def.key] as [Date | null, Date | null] | undefined) ?? [null, null]}
-              onChange={(value) => {
-                const next = { ...filterValues, [def.key]: value } as Filters;
-                onFiltersChange?.(next);
+              value={value}
+              onChange={(range) => {
+                const nextRange: [Date | null, Date | null] = range
+                  ? [toDateValue((range as [Date | string | null, Date | string | null])[0]), toDateValue((range as [Date | string | null, Date | string | null])[1])]
+                  : [null, null];
+                onFiltersChange?.({ ...filterValues, [def.key]: nextRange } as Filters);
               }}
               className="w-64"
             />

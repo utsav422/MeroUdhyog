@@ -86,7 +86,7 @@ export default function TaxSummaryPage() {
         subtitle={`VAT and TDS position from the general ledger. ${periodLabel(dates)}`}
       />
 
-      <ReportToolbar dates={dates} onDatesChange={setDates} onExport={handleExport} />
+      <ReportToolbar dates={dates} onDatesChange={setDates} onExport={handleExport}  printTitle="Tax Summary" />
 
       {data && (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md" className="mb-4">
