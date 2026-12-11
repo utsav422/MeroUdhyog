@@ -76,11 +76,11 @@ function Stat({
   caption: string;
 }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="text-xs font-medium uppercase tracking-wide text-zinc-400">
         {label}
       </div>
-      <div className="mt-2 truncate text-2xl font-semibold leading-none tracking-tight text-[var(--foreground)]">
+      <div className="mt-2 truncate whitespace-nowrap font-semibold leading-tight tracking-tight text-[var(--foreground)] [font-size:clamp(1rem,2vw,1.5rem)]" title={String(value)}>
         {value}
       </div>
       <div className="mt-2 text-xs text-zinc-500">{caption}</div>

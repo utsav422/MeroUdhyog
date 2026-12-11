@@ -102,6 +102,11 @@ class AccountingSettings(Base):
     report_engine: Mapped[str] = mapped_column(
         String(10), nullable=False, server_default=text("'gl'")
     )
+    prediction_period: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'all'")
+    )
+    prediction_date_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    prediction_date_to: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_now

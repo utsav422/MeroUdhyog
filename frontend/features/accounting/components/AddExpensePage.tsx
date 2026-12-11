@@ -16,7 +16,7 @@ import {
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
-import { CheckCircle, Info, Receipt, Trash } from '@phosphor-icons/react';
+import { ArrowDown, ArrowUp, ArrowsDownUp, CheckCircle, Info, Receipt, Trash } from '@phosphor-icons/react';
 import { PageHeader } from '@/components/shared';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -28,6 +28,9 @@ import {
 } from '../api';
 import { toIsoDate } from './StatementShell';
 import { useMoney } from './StatementRows';
+import NepaliDateField from '@/features/khata/components/NepaliDateField';
+import { adToBs, bsToAd } from '@/lib/nepali-date';
+import { useDateMode } from '@/lib/date-mode';
 
 function toDate(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
@@ -47,6 +50,7 @@ export default function AddExpensePage() {
   const deleteEntry = useDeleteJournalEntry();
   const entriesQuery = useJournalEntries({ limit: 20, voucher_type: 'expense' });
   const money = useMoney('NPR');
+  const dateMode = useDateMode();
 
   const [entryDate, setEntryDate] = useState<Date | null>(new Date());
   const [expenseAccountId, setExpenseAccountId] = useState<string | null>(null);
@@ -55,6 +59,13 @@ export default function AddExpensePage() {
   const [narration, setNarration] = useState('');
   const [reference, setReference] = useState('');
   const [entryToDelete, setEntryToDelete] = useState<JournalEntry | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [dateRange, setDateRange] = useState<[string | null, string | null]>([null, null]);
+  const [filterCategory, setFilterCategory] = useState<string | null>(null);
+  const [filterPaidFrom, setFilterPaidFrom] = useState<string | null>(null);
+  const [amountSort, setAmountSort] = useState<string>('none');
+  const [dateSort, setDateSort] = useState<string>('desc');
 
   const accountById = useMemo(
     () => new Map((accountsQuery.data ?? []).map((account) => [account.id, account])),
@@ -81,9 +92,6 @@ export default function AddExpensePage() {
     [accountsQuery.data],
   );
 
-  const recentExpenses = (entriesQuery.data ?? []).filter(
-    (entry) => entry.source_type === 'manual_expense',
-  );
   const accountLabel = (accountId?: string | null) => {
     const account = accountId ? accountById.get(accountId) : undefined;
     return account ? `${account.code} · ${account.name}` : '—';
@@ -92,6 +100,36 @@ export default function AddExpensePage() {
     accountLabel(entry.lines.find((line) => Number(line.debit) > 0)?.account_id);
   const paidFrom = (entry: JournalEntry) =>
     accountLabel(entry.lines.find((line) => Number(line.credit) > 0)?.account_id);
+  const entryAmount = (entry: JournalEntry) =>
+    entry.lines.reduce((sum, line) => sum + Number(line.debit || 0), 0);
+
+  const recentExpenses = useMemo(() => {
+    const rows = (entriesQuery.data ?? []).filter((entry) => entry.source_type === 'manual_expense');
+    const q = search.trim().toLowerCase();
+    const [from, to] = dateRange;
+    const filtered = rows.filter((entry) => {
+      const cat = expenseCategory(entry);
+      const paid = paidFrom(entry);
+      const amt = entryAmount(entry);
+      const hay = [entry.entry_no, entry.entry_date, cat, paid, entry.narration ?? '', entry.reference ?? '', String(amt)]
+        .join(' ')
+        .toLowerCase();
+      if (q && !hay.includes(q)) return false;
+      if (from && entry.entry_date < from) return false;
+      if (to && entry.entry_date > to) return false;
+      if (filterCategory && cat !== filterCategory) return false;
+      if (filterPaidFrom && paid !== filterPaidFrom) return false;
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (amountSort === 'asc') return entryAmount(a) - entryAmount(b) || a.entry_date.localeCompare(b.entry_date);
+      if (amountSort === 'desc') return entryAmount(b) - entryAmount(a) || b.entry_date.localeCompare(a.entry_date);
+      if (dateSort === 'asc') return a.entry_date.localeCompare(b.entry_date) || a.entry_no.localeCompare(b.entry_no);
+      return b.entry_date.localeCompare(a.entry_date) || b.entry_no.localeCompare(a.entry_no);
+    });
+    return filtered;
+  }, [entriesQuery.data, search, dateRange, filterCategory, filterPaidFrom, amountSort, dateSort, accountById]);
 
   const reset = () => {
     setAmount('');
@@ -190,10 +228,10 @@ export default function AddExpensePage() {
         </Alert>
 
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
-          <DatePickerInput
+          <NepaliDateField
             label="Date"
-            value={entryDate}
-            onChange={(value) => setEntryDate(toDate(value as Date | null))}
+            value={toIsoDate(entryDate) ?? ''}
+            onChange={(value) => setEntryDate(toDate(value || null))}
             required
           />
           <Select
@@ -255,39 +293,114 @@ export default function AddExpensePage() {
 
       <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <Group justify="space-between" mb="sm" wrap="wrap">
-          <Text fw={600}>Recent manual expenses</Text>
-          <Text size="xs" c="dimmed">Deleted expenses can be restored from Recovery.</Text>
+          <div>
+            <Text fw={600}>Recent manual expenses</Text>
+            <Text size="xs" c="dimmed">Deleted expenses can be restored from Recovery. Date shown as AD/BS (follows top date mode).</Text>
+          </div>
+          <Text size="xs" c="dimmed">{recentExpenses.length} shown</Text>
         </Group>
+
+        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <TextInput
+            label="Search"
+            placeholder="Entry, note, reference..."
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+          />
+          <DatePickerInput
+            type="range"
+            label={dateMode === 'BS' ? 'Date range (BS)' : 'Date range (AD)'}
+            placeholder="Filter by date"
+            value={dateRange}
+            onChange={(v) => {
+              const [a, b] = (v as [string | Date | null, string | Date | null] | null) ?? [null, null];
+              const toKey = (x: string | Date | null) => {
+                if (!x) return null;
+                if (x instanceof Date) return toIsoDate(x);
+                const s = String(x).slice(0, 10);
+                if (dateMode !== 'BS') return s;
+                try { return bsToAd(s) || null; } catch { return null; }
+              };
+              setDateRange([toKey(a) ?? null, toKey(b) ?? null]);
+            }}
+            clearable
+          />
+          <Select
+            label="Expense category"
+            placeholder="All categories"
+            data={[...new Set((entriesQuery.data ?? []).filter((e)=>e.source_type==='manual_expense').map((e)=>expenseCategory(e)))].filter((v)=>v && v!=='—').map((v)=>({ value: v, label: v }))}
+            value={filterCategory}
+            onChange={setFilterCategory}
+            clearable
+            searchable
+          />
+          <Select
+            label="Paid from"
+            placeholder="All accounts"
+            data={[...new Set((entriesQuery.data ?? []).filter((e)=>e.source_type==='manual_expense').map((e)=>paidFrom(e)))].filter((v)=>v && v!=='—').map((v)=>({ value: v, label: v }))}
+            value={filterPaidFrom}
+            onChange={setFilterPaidFrom}
+            clearable
+            searchable
+          />
+        </div>
+
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
+          <table className="w-full min-w-[860px] border-separate border-spacing-0 text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-[var(--muted)]">
                 <th className="border-b border-[var(--border)] py-2 pr-2 font-semibold">Entry</th>
-                <th className="border-b border-[var(--border)] px-2 py-2 font-semibold">Date</th>
+                <th className="border-b border-[var(--border)] px-2 py-2 font-semibold">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 hover:text-zinc-700"
+                    onClick={() => { setAmountSort('none'); setDateSort((d) => (d === 'desc' ? 'asc' : 'desc')); }}
+                    title="Sort by date"
+                  >
+                    Date (AD / BS)
+                    {amountSort !== 'none' ? <ArrowsDownUp size={14} /> : dateSort === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                  </button>
+                </th>
                 <th className="border-b border-[var(--border)] px-2 py-2 font-semibold">Expense category</th>
                 <th className="border-b border-[var(--border)] px-2 py-2 font-semibold">Paid from</th>
                 <th className="border-b border-[var(--border)] px-2 py-2 font-semibold">Note</th>
-                <th className="border-b border-[var(--border)] px-2 py-2 text-right font-semibold">Amount</th>
+                <th className="border-b border-[var(--border)] px-2 py-2 text-right font-semibold">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 hover:text-zinc-700"
+                    onClick={() => setAmountSort((s) => (s === 'desc' ? 'asc' : s === 'asc' ? 'none' : 'desc'))}
+                    title="Sort by amount"
+                  >
+                    Amount
+                    {amountSort === 'asc' ? <ArrowUp size={14} /> : amountSort === 'desc' ? <ArrowDown size={14} /> : <ArrowsDownUp size={14} />}
+                  </button>
+                </th>
                 <th className="w-10 border-b border-[var(--border)] py-2" />
               </tr>
             </thead>
             <tbody>
               {recentExpenses.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-4 text-center text-[var(--muted)]">No manual expenses yet.</td>
+                  <td colSpan={7} className="py-4 text-center text-[var(--muted)]">No manual expenses found.</td>
                 </tr>
               ) : (
-                recentExpenses.map((entry) => (
+                recentExpenses.map((entry) => {
+                  let bs = '—';
+                  try { bs = adToBs(entry.entry_date) || '—'; } catch { bs = '—'; }
+                  return (
                   <tr key={entry.id}>
                     <td className="border-b border-[var(--border)] py-2 pr-2 font-medium">{entry.entry_no}</td>
-                    <td className="border-b border-[var(--border)] px-2 py-2">{entry.entry_date}</td>
+                    <td className="border-b border-[var(--border)] px-2 py-2 whitespace-nowrap">
+                      <div>{entry.entry_date}</div>
+                      <div className="text-xs text-[var(--muted)]">BS: {bs}</div>
+                    </td>
                     <td className="border-b border-[var(--border)] px-2 py-2">{expenseCategory(entry)}</td>
                     <td className="border-b border-[var(--border)] px-2 py-2">{paidFrom(entry)}</td>
                     <td className="border-b border-[var(--border)] px-2 py-2 text-[var(--muted)]">
                       {entry.narration || entry.reference || '—'}
                     </td>
                     <td className="border-b border-[var(--border)] px-2 py-2 text-right tabular-nums">
-                      {money(entry.lines.reduce((sum, line) => sum + Number(line.debit), 0))}
+                      {money(entryAmount(entry))}
                     </td>
                     <td className="border-b border-[var(--border)] py-2 text-right">
                       <ActionIcon
@@ -300,7 +413,8 @@ export default function AddExpensePage() {
                       </ActionIcon>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

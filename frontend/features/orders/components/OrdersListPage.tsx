@@ -150,13 +150,13 @@ function OrderStatCard({
   color: string;
 }) {
   return (
-    <div className="flex items-center gap-4 rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm">
+    <div className="flex min-w-0 items-center gap-4 overflow-hidden rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm">
       <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${color}`}>
         {icon}
       </div>
-      <div>
+      <div className="min-w-0">
         <Text size="xs" c="dimmed" fw={500}>{label}</Text>
-        <Text fw={700} size="xl" className="leading-tight">{value}</Text>
+        <Text fw={700} className="break-words leading-tight [font-size:clamp(1rem,1.8vw,1.25rem)]" title={String(value)}>{value}</Text>
         {subtext && <Text size="xs" c="dimmed" className="mt-0.5">{subtext}</Text>}
       </div>
     </div>

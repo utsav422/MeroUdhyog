@@ -13,6 +13,8 @@ from app.modules.predictions.schemas import (
     ImportResult,
     OrderHistoryRead,
     PredictionIgnoreInput,
+    PredictionSettingsRead,
+    PredictionSettingsUpdate,
     ProductDetailRead,
 )
 from app.modules.predictions.service import PredictionService
@@ -32,6 +34,27 @@ async def get_analysis(
 ):
     service = await _service(db, tenant_id)
     return await service.analysis()
+
+
+@router.get("/settings", response_model=PredictionSettingsRead)
+async def get_prediction_settings(
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    _=Depends(require_permission(Permissions.VIEW_ALL)),
+):
+    service = await _service(db, tenant_id)
+    return await service.get_prediction_settings()
+
+
+@router.put("/settings", response_model=PredictionSettingsRead)
+async def update_prediction_settings(
+    data: PredictionSettingsUpdate,
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    _=Depends(require_permission(Permissions.IMPORT_DATA)),
+):
+    service = await _service(db, tenant_id)
+    return await service.update_prediction_settings(data)
 
 
 @router.get("/customers/{customer_id}", response_model=CustomerDetailRead)

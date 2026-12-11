@@ -7,11 +7,13 @@ import {
   Badge,
   Button,
   Group,
+  Select,
   SimpleGrid,
   Stack,
   Tabs,
   Text,
 } from '@mantine/core';
+import { DatePickerInput } from '@mantine/dates';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 import {
   ArrowClockwise,
@@ -57,8 +59,10 @@ import {
   useAnalysis,
   useClearHistory,
   useMarkContacted,
+  usePredictionSettings,
+  useUpdatePredictionSettings,
 } from '../api';
-import type { CustomerPrediction, ProductAggregate } from '../api';
+import type { CustomerPrediction, PredictionSettings, ProductAggregate } from '../api';
 import { STATUS_COLORS, STATUS_LABELS, STATUS_ORDER } from '../constants';
 import AddOrdersModal from './AddOrdersModal';
 import type { AddOrderPreset } from './AddOrdersModal';
@@ -127,10 +131,37 @@ function opportunityOf(interest: number): { label: string; hint: string; tone: s
   };
 }
 
+const PERIOD_OPTIONS = [
+  { value: 'all', label: 'All time' },
+  { value: '3d', label: 'Last 3 days' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '90d', label: 'Last 90 days' },
+  { value: '6m', label: 'Last 6 months' },
+  { value: '1y', label: 'Last 1 year' },
+  { value: 'custom', label: 'Custom range' },
+] as const;
+
+type PeriodValue = (typeof PERIOD_OPTIONS)[number]['value'];
+
+function toDateKey(v: unknown): string | null {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, '0');
+    const d = String(v.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof v === 'string') return v.slice(0, 10) || null;
+  return null;
+}
+
 export default function PredictionsPage() {
   const analysis = useAnalysis();
   const clearHistory = useClearHistory();
   const markContacted = useMarkContacted();
+  const settingsQuery = usePredictionSettings();
+  const updateSettings = useUpdatePredictionSettings();
   const router = useRouter();
   const [addOpened, { open: openAddModal, close: closeAdd }] = useDisclosure(false);
   const [addPreset, setAddPreset] = useState<AddOrderPreset | null>(null);
@@ -147,6 +178,15 @@ export default function PredictionsPage() {
   const [contacted, setContacted] = useState<Record<string, string>>({});
   const [dataTipDismissed, setDataTipDismissed] = useState(false);
   const isMobile = useMediaQuery('(max-width: 768px)');
+  const [customRange, setCustomRange] = useState<[string | null, string | null]>([null, null]);
+
+  useEffect(() => {
+    const s = settingsQuery.data;
+    if (!s) return;
+    if (s.prediction_period === 'custom') {
+      setCustomRange([s.prediction_date_from ?? null, s.prediction_date_to ?? null]);
+    }
+  }, [settingsQuery.data]);
 
   const openAdd = (preset?: AddOrderPreset | null) => {
     setAddPreset(preset ?? null);
@@ -179,6 +219,20 @@ export default function PredictionsPage() {
 
   const data = analysis.data;
   const summary = data?.summary;
+  const period = (settingsQuery.data?.prediction_period ?? data?.prediction_period ?? 'all') as PeriodValue;
+
+  const applyPeriod = (next: PeriodValue) => {
+    if (next === 'custom') {
+      const payload: PredictionSettings = {
+        prediction_period: 'custom',
+        prediction_date_from: customRange[0],
+        prediction_date_to: customRange[1],
+      };
+      void updateSettings.mutate(payload);
+      return;
+    }
+    void updateSettings.mutate({ prediction_period: next, prediction_date_from: null, prediction_date_to: null });
+  };
 
   const customers = useMemo(() => {
     if (!data) return [];
@@ -373,13 +427,25 @@ export default function PredictionsPage() {
       header: 'Customer',
       render: (c) => (
         <div className="min-w-0">
-          <div className="font-medium text-zinc-800">{c.customer_name}</div>
-          <div className="text-xs text-zinc-400">{c.customer_email}</div>
-          <PredictionSummary
-            customer={c}
-            size="xs"
-            className="mt-0.5 line-clamp-2 max-w-md"
-          />
+          <button
+            type="button"
+            className="block w-full text-left"
+            title={[c.customer_company, c.customer_address || c.customer_city, c.customer_email, c.customer_phone].filter(Boolean).join(' • ') || c.customer_name}
+            onClick={() => router.push(`/predictions/customers/${c.customer_id}`)}
+          >
+            <div className="font-medium text-zinc-800 hover:text-brand-700 hover:underline">{c.customer_name}</div>
+            {c.customer_company && <div className="text-xs text-zinc-500">{c.customer_company}</div>}
+            {(c.customer_address || c.customer_city) && (
+              <div className="text-xs text-zinc-400">
+                {[c.customer_address, c.customer_city].filter(Boolean).join(', ')}
+              </div>
+            )}
+            {(c.customer_email || c.customer_phone) && (
+              <div className="text-xs text-zinc-400 truncate">
+                {[c.customer_email, c.customer_phone].filter(Boolean).join(' • ')}
+              </div>
+            )}
+          </button>
         </div>
       ),
     },
@@ -603,6 +669,52 @@ export default function PredictionsPage() {
           </>
         }
       />
+
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <Select
+          label="Prediction period"
+          size="sm"
+          w={180}
+          data={PERIOD_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+          value={period}
+          onChange={(v) => v && applyPeriod(v as PeriodValue)}
+          disabled={updateSettings.isPending}
+        />
+        {period === 'custom' && (
+          <>
+            <DatePickerInput
+              type="range"
+              label="Custom range"
+              size="sm"
+              w={260}
+              value={customRange as any}
+              onChange={(v) => {
+                const next: [string | null, string | null] = Array.isArray(v)
+                  ? [toDateKey(v[0]), toDateKey(v[1])]
+                  : [null, null];
+                setCustomRange(next);
+              }}
+              clearable
+            />
+            <Button
+              size="sm"
+              onClick={() =>
+                updateSettings.mutate({
+                  prediction_period: 'custom',
+                  prediction_date_from: customRange[0],
+                  prediction_date_to: customRange[1],
+                })
+              }
+              loading={updateSettings.isPending}
+            >
+              Apply
+            </Button>
+          </>
+        )}
+        <Text size="xs" c="dimmed" className="pb-2">
+          Uses selected order history period for predictions (saved for all devices).
+        </Text>
+      </div>
 
       {summary && (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} mb="lg">

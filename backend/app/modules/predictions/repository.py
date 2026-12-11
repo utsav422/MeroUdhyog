@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -106,18 +106,34 @@ class OrderHistoryRepository:
         product_id: UUID,
         variant_id: UUID | None,
     ) -> PredictionIgnore:
-        stmt = insert(PredictionIgnore).values(
+        now = datetime.now(UTC)
+        if variant_id is None:
+            variant_filter = PredictionIgnore.variant_id.is_(None)
+        else:
+            variant_filter = PredictionIgnore.variant_id == variant_id
+        existing = (
+            await self.session.execute(
+                select(PredictionIgnore).where(
+                    PredictionIgnore.tenant_id == self.tenant_id,
+                    PredictionIgnore.customer_id == customer_id,
+                    PredictionIgnore.product_id == product_id,
+                    variant_filter,
+                )
+            )
+        ).scalars().first()
+        if existing is not None:
+            existing.ignored_at = now
+            existing.updated_at = now
+            await self.session.flush()
+            return existing
+        row = PredictionIgnore(
             tenant_id=self.tenant_id,
             customer_id=customer_id,
             product_id=product_id,
             variant_id=variant_id,
-            ignored_at=datetime.now(UTC),
+            ignored_at=now,
         )
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_prediction_ignores_scope",
-            set_={"ignored_at": datetime.now(UTC), "updated_at": datetime.now(UTC)},
-        ).returning(PredictionIgnore)
-        row = (await self.session.execute(stmt)).scalar_one()
+        self.session.add(row)
         await self.session.flush()
         return row
 

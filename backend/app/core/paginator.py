@@ -1,7 +1,7 @@
 from fastapi import Query
 
 DEFAULT_LIMIT = 50
-MAX_LIMIT = 500
+MAX_LIMIT = 100000
 
 
 def pagination_params(

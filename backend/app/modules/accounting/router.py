@@ -189,7 +189,7 @@ async def update_account(
 
 @router.get("/journal-entries", response_model=list[schemas.JournalEntryRead])
 async def list_journal_entries(
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=100, ge=1, le=100000),
     offset: int = Query(default=0, ge=0),
     voucher_type: str | None = Query(default=None),
     status: str | None = Query(default=None),
@@ -323,7 +323,7 @@ async def gl_day_book(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     voucher_type: str | None = Query(default=None),
-    limit: int = Query(default=500, ge=1, le=1000),
+    limit: int = Query(default=500, ge=1, le=100000),
     offset: int = Query(default=0, ge=0),
     db=Depends(get_db),
     tenant_id=Depends(get_current_tenant_id),
@@ -582,7 +582,7 @@ async def list_bank_statement_lines(
     status: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=1000),
+    limit: int = Query(default=200, ge=1, le=100000),
     offset: int = Query(default=0, ge=0),
     db=Depends(get_db),
     tenant_id=Depends(get_current_tenant_id),

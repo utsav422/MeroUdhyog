@@ -107,6 +107,7 @@ class SupplierPriceCreate(BaseModel):
     price: Decimal = Field(gt=0, decimal_places=2)
     effective_from: datetime | None = None
     note: str | None = Field(default=None, max_length=500)
+    is_active: bool | None = None
 
 
 class SupplierPriceRead(BaseModel):

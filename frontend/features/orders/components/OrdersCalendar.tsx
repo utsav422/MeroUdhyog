@@ -632,10 +632,10 @@ export default function OrdersCalendar() {
   );
 
   const statCard = (icon: React.ReactNode, label: string, value: number, iconClass: string) => (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className={`mb-3 flex h-11 w-11 items-center justify-center rounded-xl ${iconClass}`}>{icon}</div>
       <Text size="xs" c="dimmed" fw={500}>{label}</Text>
-      <Text fw={700} size="xl" className="mt-0.5">{formatNumber(value)}</Text>
+      <Text fw={700} className="mt-0.5 break-words [font-size:clamp(1rem,1.8vw,1.25rem)]" title={formatNumber(value)}>{formatNumber(value)}</Text>
     </div>
   );
 

@@ -197,11 +197,14 @@ class SupplierService:
     async def _item_read(self, item: SupplierItem, now: datetime | None = None) -> SupplierItemRead:
         at = now or _now()
         prices = sorted(item.prices, key=lambda p: p.effective_from)
-        active = max(
-            (p for p in prices if p.effective_from <= at),
-            key=lambda p: p.effective_from,
-            default=None,
-        )
+        # active is user-selected (is_active flag), not derived from effective date
+        active = next((p for p in prices if p.is_active), None)
+        if active is None and prices:
+            active = max(
+                (p for p in prices if p.effective_from <= at),
+                key=lambda p: p.effective_from,
+                default=prices[-1],
+            )
         upcoming = min(
             (p for p in prices if p.effective_from > at),
             key=lambda p: p.effective_from,
@@ -294,12 +297,19 @@ class SupplierService:
         item.deleted_by = self.user_id
         await self.session.flush()
 
-    async def _normalize_prices(self, item_id: uuid.UUID) -> None:
+    async def _normalize_prices(self, item_id: uuid.UUID, preferred_active_id: uuid.UUID | None = None) -> None:
         prices = await self.repo.list_prices(item_id)
+        active_id = preferred_active_id
+        if active_id is None:
+            current = next((p for p in prices if p.is_active), None)
+            active_id = current.id if current else (prices[-1].id if prices else None)
+        # if preferred/previous active was deleted, fall back to latest
+        if active_id is not None and not any(p.id == active_id for p in prices):
+            active_id = prices[-1].id if prices else None
         for index, price in enumerate(prices):
             following = prices[index + 1] if index + 1 < len(prices) else None
             price.effective_to = following.effective_from if following else None
-            price.is_active = following is None
+            price.is_active = price.id == active_id
 
     async def _create_price(
         self, supplier_id: uuid.UUID, item: SupplierItem, data: SupplierPriceCreate
@@ -317,7 +327,8 @@ class SupplierService:
         )
         self.session.add(price)
         await self.session.flush()
-        await self._normalize_prices(item.id)
+        preferred_active_id = price.id if data.is_active else None
+        await self._normalize_prices(item.id, preferred_active_id=preferred_active_id)
         await self.session.flush()
         await self.session.refresh(item, attribute_names=["prices"])
         return SupplierPriceRead.model_validate(price)
@@ -333,6 +344,39 @@ class SupplierService:
     ) -> list[SupplierPriceRead]:
         await self.repo.get_item(item_id, supplier_id)
         return [SupplierPriceRead.model_validate(p) for p in await self.repo.list_prices(item_id)]
+
+    async def activate_price(
+        self, supplier_id: uuid.UUID, item_id: uuid.UUID, price_id: uuid.UUID
+    ) -> SupplierPriceRead:
+        await self.repo.get_item(item_id, supplier_id)
+        price = await self.repo.get_price(price_id)
+        if price is None or price.item_id != item_id or price.supplier_id != supplier_id:
+            raise ValidationError("Supplier price not found")
+        await self._normalize_prices(item_id, preferred_active_id=price.id)
+        await self.session.flush()
+        await self.session.refresh(price)
+        return SupplierPriceRead.model_validate(price)
+
+    async def delete_price(self, supplier_id: uuid.UUID, item_id: uuid.UUID, price_id: uuid.UUID) -> None:
+        await self.repo.get_item(item_id, supplier_id)
+        price = await self.repo.get_price(price_id)
+        if price is None or price.item_id != item_id or price.supplier_id != supplier_id:
+            raise ValidationError("Supplier price not found")
+        if price.is_active:
+            raise ConflictError("Active price cannot be deleted. Make another price active first.")
+        in_use = (
+            await self.session.execute(
+                select(SupplierBillLine.id).where(
+                    SupplierBillLine.tenant_id == self.tenant_id,
+                    SupplierBillLine.price_id == price_id,
+                ).limit(1)
+            )
+        ).scalar_one_or_none()
+        if in_use is not None:
+            raise ConflictError("Cannot delete a price that is used by supplier bills")
+        await self.session.delete(price)
+        await self.session.flush()
+        await self._normalize_prices(item_id)
 
     async def _bill_read(self, bill: SupplierBill) -> SupplierBillRead:
         return SupplierBillRead.model_validate(bill)

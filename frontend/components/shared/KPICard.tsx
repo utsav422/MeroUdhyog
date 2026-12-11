@@ -37,8 +37,8 @@ export default function KPICard({
   const formatted = formatValue(value, prefix, format === 'compact');
 
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="flex items-center justify-between">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
           {icon}
         </div>
@@ -60,7 +60,10 @@ export default function KPICard({
         )}
       </div>
 
-      <p className="mt-3 text-2xl font-semibold leading-none tracking-tight text-[var(--foreground)]">
+      <p
+        className="mt-3 break-words font-semibold leading-tight tracking-tight text-[var(--foreground)] [font-size:clamp(0.95rem,1.8vw,1.5rem)]"
+        title={formatted}
+      >
         {formatted}
       </p>
       <p className="mt-1.5 text-sm text-[var(--muted)]">{label}</p>

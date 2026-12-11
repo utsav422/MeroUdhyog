@@ -35,14 +35,27 @@ export default function CustomerPredictionCard({
       onClick={() => onView(customer)}
     >
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap">
-          <div className="min-w-0">
-            <Text fw={600} truncate>
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <div
+            className="min-w-0"
+            title={[customer.customer_company, customer.customer_address || customer.customer_city, customer.customer_email, customer.customer_phone].filter(Boolean).join(' • ') || customer.customer_name}
+          >
+            <Text fw={600} truncate className="hover:text-brand-700 hover:underline">
               {customer.customer_name}
             </Text>
-            <Text size="xs" c="dimmed" truncate>
-              {customer.customer_email ?? customer.customer_phone ?? ''}
-            </Text>
+            {customer.customer_company && (
+              <Text size="xs" c="dimmed" truncate>{customer.customer_company}</Text>
+            )}
+            {(customer.customer_address || customer.customer_city) && (
+              <Text size="xs" c="dimmed" truncate>
+                {[customer.customer_address, customer.customer_city].filter(Boolean).join(', ')}
+              </Text>
+            )}
+            {(customer.customer_email || customer.customer_phone) && (
+              <Text size="xs" c="dimmed" truncate>
+                {[customer.customer_email, customer.customer_phone].filter(Boolean).join(' • ')}
+              </Text>
+            )}
           </div>
           <StatusBadge status={customer.stock_status} />
         </Group>

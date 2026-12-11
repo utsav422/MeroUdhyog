@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -314,7 +314,77 @@ class PredictionService:
     # Prediction engine
     # ------------------------------------------------------------------
 
-    async def _collect_events(self) -> dict[tuple[str, str], list[OrderEvent]]:
+    def _prediction_range(self, settings) -> tuple[date | None, date | None, str]:
+        period = (getattr(settings, "prediction_period", None) or "all").strip() or "all"
+        today = date.today()
+        if period == "all":
+            return None, None, period
+        if period == "custom":
+            return getattr(settings, "prediction_date_from", None), getattr(settings, "prediction_date_to", None), period
+        days = {"3d": 3, "7d": 7, "30d": 30, "90d": 90}.get(period)
+        if days is not None:
+            return today - timedelta(days=days - 1), today, period
+        months = {"6m": 6, "1y": 12}.get(period)
+        if months is not None:
+            # approximate month window by month arithmetic
+            month = today.month - months
+            year = today.year
+            while month <= 0:
+                month += 12
+                year -= 1
+            day = min(today.day, 28)
+            # safe fallback; use timedelta-ish by month start approximation
+            try:
+                start = today.replace(year=year, month=month, day=day)
+            except ValueError:
+                start = today.replace(year=year, month=month, day=28)
+            return start, today, period
+        return None, None, "all"
+
+    async def _get_prediction_settings(self):
+        from app.modules.accounting.repository import AccountingRepository
+        return await AccountingRepository(self.session, self.tenant_id).ensure_settings()
+
+    async def get_prediction_settings(self):
+        s = await self._get_prediction_settings()
+        return {
+            "prediction_period": getattr(s, "prediction_period", "all") or "all",
+            "prediction_date_from": getattr(s, "prediction_date_from", None),
+            "prediction_date_to": getattr(s, "prediction_date_to", None),
+        }
+
+    async def update_prediction_settings(self, data):
+        from app.modules.accounting.repository import AccountingRepository
+        s = await AccountingRepository(self.session, self.tenant_id).ensure_settings()
+        period = data.prediction_period
+        s.prediction_period = period
+        if period == "custom":
+            s.prediction_date_from = data.prediction_date_from
+            s.prediction_date_to = data.prediction_date_to
+        else:
+            # keep stored custom dates? no, clear to avoid confusion
+            s.prediction_date_from = None
+            s.prediction_date_to = None
+        await self.session.flush()
+        return {
+            "prediction_period": s.prediction_period,
+            "prediction_date_from": s.prediction_date_from,
+            "prediction_date_to": s.prediction_date_to,
+        }
+
+    def _in_range(self, d: date, date_from: date | None, date_to: date | None) -> bool:
+        if date_from and d < date_from:
+            return False
+        if date_to and d > date_to:
+            return False
+        return True
+
+    async def _collect_events(
+        self,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> dict[tuple[str, str], list[OrderEvent]]:
         """Merge live orders with CSV history into per (customer, product) events."""
         grouped: dict[tuple[str, str], list[OrderEvent]] = {}
 
@@ -357,6 +427,9 @@ class PredictionService:
             for item in order.items:
                 if item.product_id is None:
                     continue
+                event_date = (delivered_dates.get(order.id) or order.created_at).date()
+                if not self._in_range(event_date, date_from, date_to):
+                    continue
                 key = (
                     str(order.customer_id),
                     str(item.product_id),
@@ -365,7 +438,7 @@ class PredictionService:
                     OrderEvent(
                         product_id=str(item.product_id),
                         product_name=item.product_name,
-                        order_date=(delivered_dates.get(order.id) or order.created_at).date(),
+                        order_date=event_date,
                         quantity=float(item.quantity or 0),
                         variant_id=str(item.variant_id) if item.variant_id else None,
                         variant_name=item.variant_name,
@@ -389,12 +462,15 @@ class PredictionService:
             .all()
         )
         for row in history_rows:
+            event_date = row.order_date.date()
+            if not self._in_range(event_date, date_from, date_to):
+                continue
             key = (str(row.customer_id), str(row.product_id))
             grouped.setdefault(key, []).append(
                 OrderEvent(
                     product_id=str(row.product_id),
                     product_name=str(row.product.name if row.product else row.product_id),
-                    order_date=row.order_date.date(),
+                    order_date=event_date,
                     quantity=float(row.quantity or 0),
                     variant_id=str(row.variant_id) if row.variant_id else None,
                     variant_name=row.variant.name if row.variant else None,
@@ -497,9 +573,9 @@ class PredictionService:
             pred = predict_product(events, today, tenant_gap)
             key = (pair[0], pair[1], pred.variant_id)
             ignored_at = ignored.get(key)
-            # A new real order after ignore revives the product automatically.
+            # A new real order on/after ignore day revives the product automatically.
             if ignored_at is not None and pred.last_order_date is not None:
-                if pred.last_order_date > ignored_at.date():
+                if pred.last_order_date >= ignored_at.date():
                     ignored_at = None
             if ignored_at is not None:
                 continue
@@ -554,6 +630,9 @@ class PredictionService:
             customer_name=customer.name,
             customer_email=customer.email,
             customer_phone=customer.phone,
+            customer_company=customer.company,
+            customer_address=customer.address,
+            customer_city=customer.city,
             order_count=order_count,
             product_count=product_count,
             last_order_date=last_order_date,
@@ -725,7 +804,9 @@ class PredictionService:
 
     async def analysis(self) -> AnalysisRead:
         today = date.today()
-        events_by_pair = await self._collect_events()
+        settings = await self._get_prediction_settings()
+        date_from, date_to, period = self._prediction_range(settings)
+        events_by_pair = await self._collect_events(date_from=date_from, date_to=date_to)
         predictions = await self._compute_products(events_by_pair, today)
         customers = await self._customer_map()
         price_by_variant, price_by_product = await self._price_lookup()
@@ -794,11 +875,16 @@ class PredictionService:
             products=self._aggregate_products(
                 predictions, price_by_variant, price_by_product
             ),
+            prediction_period=period,
+            prediction_date_from=date_from,
+            prediction_date_to=date_to,
         )
 
     async def product_detail(self, product_id: UUID) -> ProductDetailRead:
         today = date.today()
-        events_by_pair = await self._collect_events()
+        settings = await self._get_prediction_settings()
+        date_from, date_to, _period = self._prediction_range(settings)
+        events_by_pair = await self._collect_events(date_from=date_from, date_to=date_to)
         predictions = await self._compute_products(events_by_pair, today)
 
         product = (
@@ -834,6 +920,9 @@ class PredictionService:
                     customer_name=customer.name if customer else customer_id,
                     customer_email=customer.email if customer else None,
                     customer_phone=customer.phone if customer else None,
+                    customer_company=customer.company if customer else None,
+                    customer_address=customer.address if customer else None,
+                    customer_city=customer.city if customer else None,
                     product_id=UUID(pred.product_id),
                     product_name=pred.product_name,
                     sku=pred.sku,
@@ -888,7 +977,9 @@ class PredictionService:
 
     async def customer_detail(self, customer_id: UUID) -> CustomerDetailRead:
         today = date.today()
-        events_by_pair = await self._collect_events()
+        settings = await self._get_prediction_settings()
+        date_from, date_to, _period = self._prediction_range(settings)
+        events_by_pair = await self._collect_events(date_from=date_from, date_to=date_to)
         predictions = await self._compute_products(events_by_pair, today)
 
         customer = (
@@ -916,6 +1007,9 @@ class PredictionService:
             customer_name=customer.name,
             customer_email=customer.email,
             customer_phone=customer.phone,
+            customer_company=customer.company,
+            customer_address=customer.address,
+            customer_city=customer.city,
             order_count=agg.order_count,
             product_count=agg.product_count,
             last_order_date=agg.last_order_date,

@@ -86,7 +86,7 @@ async def delete_my_avatar(
     response_model=list[UserRead],
 )
 async def list_users(
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=100, ge=1, le=100000),
     offset: int = Query(default=0, ge=0),
     db=Depends(get_db),
     tenant_id=Depends(get_current_tenant_id),

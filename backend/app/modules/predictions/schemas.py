@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -100,6 +101,9 @@ class CustomerPredictionRead(BaseModel):
     customer_name: str
     customer_email: str | None
     customer_phone: str | None
+    customer_company: str | None = None
+    customer_address: str | None = None
+    customer_city: str | None = None
     order_count: int
     product_count: int
     last_order_date: date | None
@@ -129,6 +133,9 @@ class AnalysisRead(BaseModel):
     summary: AnalysisSummary
     customers: list[CustomerPredictionRead]
     products: list[ProductAggregateRead] = Field(default_factory=list)
+    prediction_period: str = "all"
+    prediction_date_from: date | None = None
+    prediction_date_to: date | None = None
 
 
 class ProductCustomerRead(BaseModel):
@@ -136,6 +143,9 @@ class ProductCustomerRead(BaseModel):
     customer_name: str
     customer_email: str | None
     customer_phone: str | None
+    customer_company: str | None = None
+    customer_address: str | None = None
+    customer_city: str | None = None
     product_id: UUID
     product_name: str
     sku: str | None
@@ -184,6 +194,9 @@ class CustomerDetailRead(BaseModel):
     customer_name: str
     customer_email: str | None
     customer_phone: str | None
+    customer_company: str | None = None
+    customer_address: str | None = None
+    customer_city: str | None = None
     order_count: int
     product_count: int
     last_order_date: date | None
@@ -193,3 +206,15 @@ class CustomerDetailRead(BaseModel):
     stock_status: str
     recommendation: str
     products: list[PredictionProductRead]
+
+
+class PredictionSettingsRead(BaseModel):
+    prediction_period: str = "all"
+    prediction_date_from: date | None = None
+    prediction_date_to: date | None = None
+
+
+class PredictionSettingsUpdate(BaseModel):
+    prediction_period: Literal["all", "3d", "7d", "30d", "90d", "6m", "1y", "custom"]
+    prediction_date_from: date | None = None
+    prediction_date_to: date | None = None

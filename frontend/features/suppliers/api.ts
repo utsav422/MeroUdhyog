@@ -207,6 +207,7 @@ export type SupplierPriceInput = {
   price: number | string;
   effective_from?: string | null;
   note?: string | null;
+  is_active?: boolean | null;
 };
 
 export type SupplierBillLineInput = {
@@ -472,6 +473,24 @@ export function useCreateSupplierPrice() {
       itemId: string;
       input: SupplierPriceInput;
     }) => apiClient.post<SupplierPrice>(`/suppliers/${supplierId}/items/${itemId}/prices`, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
+  });
+}
+
+export function useActivateSupplierPrice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ supplierId, itemId, priceId }: { supplierId: string; itemId: string; priceId: string }) =>
+      apiClient.post<SupplierPrice>(`/suppliers/${supplierId}/items/${itemId}/prices/${priceId}/activate`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
+  });
+}
+
+export function useDeleteSupplierPrice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ supplierId, itemId, priceId }: { supplierId: string; itemId: string; priceId: string }) =>
+      apiClient.delete<void>(`/suppliers/${supplierId}/items/${itemId}/prices/${priceId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
   });
 }

@@ -8,6 +8,7 @@ import { Check, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { PageHeader, DataTable, EmptyState } from '@/components/shared';
 import type { Column } from '@/components/shared';
 import { formatDate } from '@/lib/format';
+import NepaliDateField from '@/features/khata/components/NepaliDateField';
 import {
   useCreateDocument,
   useDeleteDocument,
@@ -199,11 +200,10 @@ const setField = <K extends keyof FormState>(key: K, value: FormState[K]) =>
             value={form.reference_number}
             onChange={(e) => setField('reference_number', e.currentTarget.value)}
           />
-<TextInput
+          <NepaliDateField
             label="Renew date (optional)"
-  type="date"
             value={form.renew_date ?? ''}
-            onChange={(e) => setField('renew_date', e.currentTarget.value || null)}
+            onChange={(v) => setField('renew_date', v || null)}
           />
 <Textarea
             label="Notes (optional)"

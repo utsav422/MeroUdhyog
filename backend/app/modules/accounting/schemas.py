@@ -108,6 +108,9 @@ class AccountingSettingsRead(BaseModel):
     opening_capital: Decimal
     currency: str
     report_engine: str
+    prediction_period: str = "all"
+    prediction_date_from: date | None = None
+    prediction_date_to: date | None = None
 
 
 class AccountingSettingsUpdate(BaseModel):
@@ -123,6 +126,9 @@ class AccountingSettingsUpdate(BaseModel):
     opening_capital: Decimal | None = None
     currency: str | None = None
     report_engine: Literal["legacy", "gl"] | None = None
+    prediction_period: Literal["all", "3d", "7d", "30d", "90d", "6m", "1y", "custom"] | None = None
+    prediction_date_from: date | None = None
+    prediction_date_to: date | None = None
 
 
 # ---- general ledger -------------------------------------------------------------

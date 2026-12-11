@@ -2,12 +2,14 @@
 
 import { useMemo } from 'react';
 import {
+  ActionIcon,
   Button,
   Group,
   Modal,
   NumberInput,
   Paper,
   Stack,
+  Switch,
   Table,
   Text,
   TextInput,
@@ -27,16 +29,24 @@ import {
 import { EmptyState, LoadingState, ResponsiveTable } from '@/components/shared';
 import { formatDate, formatMoney, formatNumber, formatPriceUnit } from '@/lib/format';
 import { supplierPriceFormSchema } from '../schema';
-import { useCreateSupplierPrice, useSupplierItemAnalytics, useSupplierPrices } from '../api';
+import {
+  useActivateSupplierPrice,
+  useCreateSupplierPrice,
+  useDeleteSupplierPrice,
+  useSupplierItemAnalytics,
+  useSupplierPrices,
+} from '../api';
 import type { SupplierItem } from '../api';
+import { Check, Trash } from '@phosphor-icons/react';
 
 type FormValues = {
   price: number | '';
   effective_from: string;
   note: string;
+  is_active: boolean;
 };
 
-const EMPTY_VALUES: FormValues = { price: '', effective_from: '', note: '' };
+const EMPTY_VALUES: FormValues = { price: '', effective_from: '', note: '', is_active: true };
 
 export default function SupplierPriceHistoryModal({
   opened,
@@ -53,6 +63,8 @@ export default function SupplierPriceHistoryModal({
   const pricesQuery = useSupplierPrices(supplierId, item?.id ?? null, enabled);
   const analyticsQuery = useSupplierItemAnalytics(supplierId, item?.id ?? null, enabled);
   const createPrice = useCreateSupplierPrice();
+  const activatePrice = useActivateSupplierPrice();
+  const deletePrice = useDeleteSupplierPrice();
   const form = useForm<FormValues>({
     validate: schemaResolver(supplierPriceFormSchema),
     initialValues: EMPTY_VALUES,
@@ -88,6 +100,7 @@ export default function SupplierPriceHistoryModal({
             ? new Date(`${values.effective_from}T12:00:00`).toISOString()
             : null,
           note: values.note || null,
+          is_active: values.is_active,
         },
       },
       {
@@ -109,6 +122,38 @@ export default function SupplierPriceHistoryModal({
       },
     );
   });
+
+  const onActivate = (priceId: string) => {
+    if (!item) return;
+    activatePrice.mutate(
+      { supplierId, itemId: item.id, priceId },
+      {
+        onSuccess: () => notifications.show({ color: 'success', title: 'Price activated', message: 'This price is now active.' }),
+        onError: (error) =>
+          notifications.show({
+            color: 'red',
+            title: 'Could not activate price',
+            message: error instanceof Error ? error.message : 'Something went wrong',
+          }),
+      },
+    );
+  };
+
+  const onDelete = (priceId: string) => {
+    if (!item || !window.confirm('Delete this price history row?')) return;
+    deletePrice.mutate(
+      { supplierId, itemId: item.id, priceId },
+      {
+        onSuccess: () => notifications.show({ color: 'success', title: 'Price deleted', message: 'Price history row removed.' }),
+        onError: (error) =>
+          notifications.show({
+            color: 'red',
+            title: 'Could not delete price',
+            message: error instanceof Error ? error.message : 'Something went wrong',
+          }),
+      },
+    );
+  };
 
   const analytics = analyticsQuery.data;
 
@@ -220,7 +265,13 @@ export default function SupplierPriceHistoryModal({
                   />
                   <TextInput label="Note" placeholder="Optional" {...form.getInputProps('note')} />
                 </div>
-                <Group justify="flex-end" mt="sm">
+                <Group justify="space-between" mt="sm" align="flex-end">
+                  <Switch
+                    label="Set as active price"
+                    description="Active price is used as current price (not based on effective date)"
+                    checked={form.values.is_active}
+                    onChange={(e) => form.setFieldValue('is_active', e.currentTarget.checked)}
+                  />
                   <Button type="submit" loading={createPrice.isPending}>
                     Add price
                   </Button>
@@ -244,6 +295,7 @@ export default function SupplierPriceHistoryModal({
                       <Table.Th className="text-xs font-semibold uppercase tracking-wider">Price</Table.Th>
                       <Table.Th className="text-xs font-semibold uppercase tracking-wider">Note</Table.Th>
                       <Table.Th className="text-xs font-semibold uppercase tracking-wider">Status</Table.Th>
+                      <Table.Th className="text-xs font-semibold uppercase tracking-wider text-right">Actions</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -271,6 +323,31 @@ export default function SupplierPriceHistoryModal({
                           >
                             {price.is_active ? 'Active' : 'Inactive'}
                           </span>
+                        </Table.Td>
+                        <Table.Td>
+                          <Group gap={6} justify="flex-end" wrap="nowrap">
+                            {!price.is_active && (
+                              <ActionIcon
+                                variant="subtle"
+                                color="green"
+                                title="Make active"
+                                loading={activatePrice.isPending}
+                                onClick={() => onActivate(price.id)}
+                              >
+                                <Check size={16} />
+                              </ActionIcon>
+                            )}
+                            <ActionIcon
+                              variant="subtle"
+                              color="red"
+                              title={price.is_active ? 'Active price cannot be deleted' : 'Delete price'}
+                              disabled={price.is_active}
+                              loading={deletePrice.isPending}
+                              onClick={() => onDelete(price.id)}
+                            >
+                              <Trash size={16} />
+                            </ActionIcon>
+                          </Group>
                         </Table.Td>
                       </Table.Tr>
                     ))}

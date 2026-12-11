@@ -22,6 +22,7 @@ export default function DashboardLayout({
   const me = useMe();
   const tenant = useTenant(!!me.data);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -75,7 +76,9 @@ export default function DashboardLayout({
           <Sidebar
             tenantName={tenant.data?.name ?? 'Workspace'}
             mobileOpen={sidebarOpen}
+            collapsed={sidebarCollapsed}
             onClose={() => setSidebarOpen(false)}
+            onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           />
         </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">

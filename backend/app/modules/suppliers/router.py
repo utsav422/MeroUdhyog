@@ -304,6 +304,40 @@ async def add_price(
     return await service.add_price(supplier_id, item_id, data)
 
 
+@router.post(
+    "/{supplier_id}/items/{item_id}/prices/{price_id}/activate",
+    response_model=SupplierPriceRead,
+)
+async def activate_price(
+    supplier_id: UUID,
+    item_id: UUID,
+    price_id: UUID,
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    user_id=Depends(get_current_user_id),
+    _=Depends(WRITE),
+):
+    service = await _service(db, tenant_id, user_id)
+    return await service.activate_price(supplier_id, item_id, price_id)
+
+
+@router.delete(
+    "/{supplier_id}/items/{item_id}/prices/{price_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_price(
+    supplier_id: UUID,
+    item_id: UUID,
+    price_id: UUID,
+    db=Depends(get_db),
+    tenant_id=Depends(get_current_tenant_id),
+    user_id=Depends(get_current_user_id),
+    _=Depends(WRITE),
+):
+    service = await _service(db, tenant_id, user_id)
+    await service.delete_price(supplier_id, item_id, price_id)
+
+
 @router.get(
     "/{supplier_id}/items/{item_id}/analytics",
     response_model=SupplierItemAnalytics,

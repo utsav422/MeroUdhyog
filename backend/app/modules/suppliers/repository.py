@@ -129,6 +129,18 @@ class SupplierRepository:
         return list(result.scalars().all())
 
     async def active_price(self, item_id: UUID, at: datetime) -> SupplierItemPrice | None:
+        # User-selected active price takes precedence over effective-date selection.
+        selected = (
+            await self.session.execute(
+                select(SupplierItemPrice).where(
+                    SupplierItemPrice.tenant_id == self.tenant_id,
+                    SupplierItemPrice.item_id == item_id,
+                    SupplierItemPrice.is_active.is_(True),
+                ).limit(1)
+            )
+        ).scalar_one_or_none()
+        if selected is not None:
+            return selected
         result = await self.session.execute(
             select(SupplierItemPrice)
             .where(

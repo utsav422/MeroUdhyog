@@ -29,6 +29,9 @@ export type CustomerPrediction = {
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
+  customer_company?: string | null;
+  customer_address?: string | null;
+  customer_city?: string | null;
   order_count: number;
   product_count: number;
   last_order_date: string | null;
@@ -80,6 +83,15 @@ export type Analysis = {
   summary: AnalysisSummary;
   customers: CustomerPrediction[];
   products: ProductAggregate[];
+  prediction_period?: string;
+  prediction_date_from?: string | null;
+  prediction_date_to?: string | null;
+};
+
+export type PredictionSettings = {
+  prediction_period: 'all' | '3d' | '7d' | '30d' | '90d' | '6m' | '1y' | 'custom';
+  prediction_date_from?: string | null;
+  prediction_date_to?: string | null;
 };
 
 export type CustomerDetail = CustomerPrediction;
@@ -89,6 +101,9 @@ export type ProductCustomer = {
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
+  customer_company?: string | null;
+  customer_address?: string | null;
+  customer_city?: string | null;
   product_id: string;
   product_name: string;
   sku: string | null;
@@ -164,6 +179,7 @@ export const predictionsKeys = {
   analysis: () => [...predictionsKeys.all, 'analysis'] as const,
   customer: (id: string) => [...predictionsKeys.all, 'customer', id] as const,
   product: (id: string) => [...predictionsKeys.all, 'product', id] as const,
+  settings: () => [...predictionsKeys.all, 'settings'] as const,
 };
 
 export function useAnalysis(enabled = true) {
@@ -187,6 +203,24 @@ export function useProductPrediction(id: string | null, enabled = true) {
     queryKey: predictionsKeys.product(id ?? ''),
     queryFn: () => apiClient.get<ProductDetail>(`/predictions/products/${id}`),
     enabled: enabled && !!id,
+  });
+}
+
+export function usePredictionSettings() {
+  return useQuery({
+    queryKey: predictionsKeys.settings(),
+    queryFn: () => apiClient.get<PredictionSettings>('/predictions/settings'),
+  });
+}
+
+export function useUpdatePredictionSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: PredictionSettings) =>
+      apiClient.put<PredictionSettings>('/predictions/settings', payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: predictionsKeys.all });
+    },
   });
 }
 

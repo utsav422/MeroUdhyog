@@ -104,7 +104,7 @@ export type ProductInput = {
   variants?: VariantInput[];
 };
 
-export const MAX_FETCH = 100;
+export const MAX_FETCH = 100000;
 /** Backend `pagination_params` caps `limit` at 500. */
 export const ALL_PRODUCTS_LIMIT = 500;
 
